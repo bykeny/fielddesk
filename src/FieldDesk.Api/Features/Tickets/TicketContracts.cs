@@ -4,10 +4,18 @@ using FieldDesk.Api.Data;
 namespace FieldDesk.Api.Features.Tickets;
 
 public record CreateTicketRequest(
-    [Required, MaxLength(200)] string Subject,
-    [Required, MaxLength(10_000)] string Body,
-    [Required, EmailAddress, MaxLength(254)] string CustomerEmail,
-    string? DeviceSerial);
+    [Required, MaxLength(200), NoNulCharacters] string Subject,
+    [Required, MaxLength(10_000), NoNulCharacters] string Body,
+    [Required, EmailAddress, MaxLength(254), NoNulCharacters] string CustomerEmail,
+    [NoNulCharacters] string? DeviceSerial);
+
+/// <summary>PostgreSQL text cannot store the NUL character (U+0000), so reject it before it gets there.</summary>
+[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.Property)]
+public sealed class NoNulCharactersAttribute()
+    : ValidationAttribute("The {0} field must not contain NUL characters.")
+{
+    public override bool IsValid(object? value) => value is not string text || !text.Contains('\0');
+}
 
 public record TicketListResponse(List<TicketListItem> Items, int Page, int PageSize, int TotalCount);
 

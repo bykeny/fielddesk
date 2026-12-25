@@ -22,7 +22,8 @@ public record SeedDevice(
 /// <summary>Only the id and input of a case. The labelled answers must never be loaded, so they have no property here.</summary>
 public record SeedCase(string Id, SeedCaseInput Input);
 
-public record SeedCaseInput(string CustomerEmail, string Subject, string Body, string? DeviceSerial);
+/// <summary>The email is optional in evals/case.schema.json. A case without one is not an inbox ticket.</summary>
+public record SeedCaseInput(string Subject, string Body, string? DeviceSerial, string? CustomerEmail = null);
 
 /// <summary>The contents of both seed files, checked before anything touches the database.</summary>
 public record SeedData(DeviceFile DeviceFile, List<SeedCase> Cases)

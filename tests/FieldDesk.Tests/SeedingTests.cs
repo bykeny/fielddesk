@@ -1,7 +1,9 @@
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using FieldDesk.Api.Features.Seeding;
 using FieldDesk.Api.Features.Tickets;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace FieldDesk.Tests;
 
@@ -103,6 +105,71 @@ public class SeedingTests(PostgresFixture postgres)
         {
             File.Delete(casesPath);
         }
+    }
+
+    [Fact]
+    public async Task Seeding_skips_cases_without_a_customer_email_and_logs_only_how_many()
+    {
+        var cases = JsonNode.Parse(await File.ReadAllTextAsync(CasesPath, Cancel))!.AsArray();
+        var skipped = cases.Single(c => (string?)c!["input"]!["subject"] == "Van 14 dead?")!;
+        skipped["input"]!.AsObject().Remove("customer_email");
+
+        var casesPath = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(casesPath, cases.ToJsonString(), Cancel);
+            var logger = new RecordingLogger();
+
+            await PostgresFixture.SeedAsync(_database, casesPath, logger);
+
+            await AssertCountsAsync(tickets: 9, messages: 9);
+            await using var db = PostgresFixture.CreateContext(_database);
+            Assert.False(await db.Tickets.AnyAsync(t => t.Subject == "Van 14 dead?", Cancel));
+
+            var log = Assert.Single(logger.Messages);
+            Assert.EndsWith("no customer email: 1", log);
+            Assert.DoesNotContain((string)skipped["id"]!, log);
+            Assert.DoesNotContain("Van 14", log);
+        }
+        finally
+        {
+            File.Delete(casesPath);
+        }
+    }
+
+    [Fact]
+    public async Task Seeding_still_fails_on_an_unknown_serial_in_a_case_without_a_customer_email()
+    {
+        var casesPath = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(
+                casesPath,
+                """[{"id":"x","input":{"subject":"Hi","body":"Text","device_serial":"TPX2-99999"}}]""",
+                Cancel);
+
+            var exception = await Assert.ThrowsAsync<SeedException>(() =>
+                PostgresFixture.SeedAsync(_database, casesPath));
+
+            Assert.Contains("TPX2-99999", exception.Message);
+        }
+        finally
+        {
+            File.Delete(casesPath);
+        }
+    }
+
+    private sealed class RecordingLogger : ILogger<DatabaseSeeder>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
     }
 
     private async Task AssertCountsAsync(int tickets, int messages)

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using FieldDesk.Api.Data;
 using FieldDesk.Api.Features.Tickets;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace FieldDesk.Tests;
@@ -74,11 +75,24 @@ public sealed class TicketEndpointTests(PostgresFixture postgres) : IAsyncLifeti
     [InlineData("page=abc")]
     [InlineData("status=Nonsense")]
     [InlineData("status=1")]
+    [InlineData("status=New%00")]
     public async Task List_rejects_invalid_parameters(string query)
     {
         using var response = await _client.GetAsync($"/tickets?{query}", Cancel);
 
         AssertProblem(HttpStatusCode.BadRequest, response);
+    }
+
+    [Fact]
+    public async Task List_reads_a_page_number_with_a_trailing_nul_as_the_number()
+    {
+        // .NET ignores trailing NULs when it parses a number, so PostgreSQL only ever gets the integer 1.
+        using var response = await _client.GetAsync("/tickets?page=1%00", Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var list = await response.Content.ReadFromJsonAsync<TicketListResponse>(ApiFactory.Json, Cancel);
+        Assert.Equal(1, list!.Page);
+        Assert.Equal(10, list.Items.Count);
     }
 
     [Fact]
@@ -171,6 +185,23 @@ public sealed class TicketEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         using var response = await _client.PostAsync("/tickets", content, Cancel);
 
         AssertProblem(HttpStatusCode.BadRequest, response);
+        Assert.Equal(10, (await GetListAsync("/tickets")).TotalCount);
+    }
+
+    [Theory]
+    [InlineData("Subject", """{"subject":"H\u0000i","body":"Text","customerEmail":"a@b.example"}""")]
+    [InlineData("Body", """{"subject":"Hi","body":"Te\u0000xt","customerEmail":"a@b.example"}""")]
+    [InlineData("CustomerEmail", """{"subject":"Hi","body":"Text","customerEmail":"a\u0000@b.example"}""")]
+    [InlineData("DeviceSerial", """{"subject":"Hi","body":"Text","customerEmail":"a@b.example","deviceSerial":"TPX2-00118\u0000"}""")]
+    public async Task Create_rejects_nul_characters(string field, string json)
+    {
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+        using var response = await _client.PostAsync("/tickets", content, Cancel);
+
+        AssertProblem(HttpStatusCode.BadRequest, response);
+        var problem = await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(Cancel);
+        Assert.Equal([$"The {field} field must not contain NUL characters."], Assert.Single(problem!.Errors).Value);
         Assert.Equal(10, (await GetListAsync("/tickets")).TotalCount);
     }
 

@@ -16,11 +16,13 @@ public class DatabaseSeeder(FieldDeskDbContext db, ILogger<DatabaseSeeder> logge
 
         var models = await AddMissingModelsAsync(data.DeviceFile, cancellationToken);
         var devices = await AddMissingDevicesAsync(data.DeviceFile, models, cancellationToken);
-        await AddMissingTicketsAsync(data, devices, cancellationToken);
+        var skippedCases = await AddMissingTicketsAsync(data, devices, cancellationToken);
 
         // One SaveChanges is one transaction, so a failure leaves nothing half-loaded.
         var rows = await db.SaveChangesAsync(cancellationToken);
-        logger.LogInformation("Seeding finished. Rows added: {Rows}", rows);
+        logger.LogInformation(
+            "Seeding finished. Rows added: {Rows}. Cases skipped because they have no customer email: {SkippedCases}",
+            rows, skippedCases);
     }
 
     private async Task<Dictionary<string, DeviceModel>> AddMissingModelsAsync(
@@ -64,21 +66,29 @@ public class DatabaseSeeder(FieldDeskDbContext db, ILogger<DatabaseSeeder> logge
         return devices;
     }
 
-    private async Task AddMissingTicketsAsync(
+    /// <summary>Returns the number of cases skipped because they have no customer email.</summary>
+    private async Task<int> AddMissingTicketsAsync(
         SeedData data, Dictionary<string, Device> devices, CancellationToken cancellationToken)
     {
         var ticketIds = data.Cases.Select(c => CreateId("ticket", c.Id)).ToList();
         var existingIds = await db.Tickets.Where(t => ticketIds.Contains(t.Id))
             .Select(t => t.Id).ToHashSetAsync(cancellationToken);
 
+        var skippedCases = 0;
         foreach (var (index, seedCase) in data.Cases.Index())
         {
+            var input = seedCase.Input;
+            if (input.CustomerEmail is null)
+            {
+                skippedCases++;
+                continue;
+            }
+
             if (existingIds.Contains(ticketIds[index]))
             {
                 continue;
             }
 
-            var input = seedCase.Input;
             var device = input.DeviceSerial is null ? null : devices[input.DeviceSerial];
             // One minute apart, so the inbox order is always the same.
             var createdAt = data.DeviceFile.AsOf.ToUniversalTime().AddMinutes(-(index + 1));
@@ -103,6 +113,8 @@ public class DatabaseSeeder(FieldDeskDbContext db, ILogger<DatabaseSeeder> logge
             });
             db.Tickets.Add(ticket);
         }
+
+        return skippedCases;
     }
 
     /// <summary>The same case always gets the same ID. The case id itself is not stored, because it hints at the answer.</summary>
