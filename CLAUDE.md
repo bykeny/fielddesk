@@ -1,0 +1,37 @@
+# FieldDesk
+
+AI support agent for hardware companies. A ticket comes in, the system finds evidence in the
+manuals, and drafts a cited reply or escalates. A human approves every reply and risky action.
+Portfolio project, so I must be able to explain every line in an interview.
+
+## Commands
+- Start everything: `docker compose up --build`
+- Database only: `docker compose up -d db`
+- Build: `dotnet build -warnaserror`
+- All tests (Docker must be running): `dotnet test`
+- One test class: `dotnet test --filter FullyQualifiedName~ClassName`
+- Migrate and seed: `dotnet run --project src/FieldDesk.Api -- seed`
+
+## Architecture decisions
+- One API project organised by feature. No MediatR, repositories, AutoMapper or extra layer projects.
+- Add an interface only when a test needs a fake.
+- EF migrations own the database. `docs/schema.sql` is the target design, never run it directly.
+- `docs/hybrid-search.sql` is tested SQL. Port it, don't redesign it.
+- The agent uses Microsoft.Extensions.AI with a hand-written loop. No Semantic Kernel or Agent Framework.
+- Chat history is stored as `json`, not `jsonb`, because key order matters when it is loaded.
+
+## Gotchas
+- `evals/cases.json` is both the demo inbox and the labelled test set. Only `input` may be loaded.
+  Never store, return or log `expected`, or the agent could see the answers.
+- PostgreSQL full-text search splits "E-204" into pieces. Error codes use the `error_codes` array.
+- For offline devices, `seed/devices.json` holds the last known values, not live ones.
+
+## Git
+- Never run `git add`, `commit`, `push`, `merge`, `rebase`, `reset` or `tag`. Read-only git is fine.
+- Never add yourself as author, co-author or contributor, in commits, PRs, code or docs.
+- When a step is done, print the exact git commands for me to run, with a short commit message.
+
+## Working style
+- Build only what the current milestone asks for. Put other ideas in `docs/later.md`.
+- Don't weaken, skip or delete a test to make it pass. Stop and tell me instead.
+- Show the command you ran and its real output when you say something works.

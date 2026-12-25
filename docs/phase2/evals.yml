@@ -1,0 +1,140 @@
+name: evals
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "17 3 * * 1"        # weekly full run without the response cache
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  ConnectionStrings__Default: Host=localhost;Database=fielddesk;Username=postgres;Password=postgres
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      agent: ${{ steps.diff.outputs.agent }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then echo "agent=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(git diff --name-only "$BASE"...HEAD)
+          if echo "$files" | grep -qE '^(src/FieldDesk.Api/(Features/(Agent|Knowledge|Evals|Approvals)|Devices|Data|Program\.cs|.*\.csproj|appsettings)|seed/|evals/|Directory\.|\.github/workflows/evals\.yml)'; then
+            echo "agent=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "agent=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Free: fake AI client, no secrets
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet test --configuration Release
+
+  # Free: embeddings come from the committed cache, no secrets
+  retrieval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services: &postgres
+      postgres:
+        image: pgvector/pgvector:pg17
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: fielddesk }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s
+          --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - run: |
+          pip install --quiet check-jsonschema
+          check-jsonschema --schemafile evals/case.schema.json evals/cases.json
+      - run: dotnet build src/FieldDesk.Api -c Release
+      - run: dotnet run --project src/FieldDesk.Api -c Release --no-build -- seed --offline
+      - run: dotnet run --project src/FieldDesk.Api -c Release --no-build -- eval --suite retrieval --offline --out out/results.json
+      - name: Gate
+        run: |
+          for f in thresholds baseline; do git show "origin/main:evals/$f.json" > "$RUNNER_TEMP/$f.json" 2>/dev/null || cp "evals/$f.json" "$RUNNER_TEMP/$f.json"; done
+          python3 evals/eval_gate.py --suite retrieval --cases evals/cases.json --results out/results.json \
+            --thresholds "$RUNNER_TEMP/thresholds.json" --baseline "$RUNNER_TEMP/baseline.json" --summary "$GITHUB_STEP_SUMMARY"
+
+  # Paid: only when relevant files changed and the free jobs passed
+  agent:
+    needs: [changes, test, retrieval]
+    if: >-
+      needs.changes.outputs.agent == 'true' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *postgres
+    env:
+      SUITE: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-eval')) && 'full' || 'smoke' }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/cache@v5
+        if: github.event_name == 'pull_request'
+        with:
+          path: .eval-cache
+          key: llm-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: llm-
+      - run: dotnet build src/FieldDesk.Api -c Release
+      - run: dotnet run --project src/FieldDesk.Api -c Release --no-build -- seed --offline
+      - name: Run agent
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_EVAL_KEY }}
+        run: >-
+          dotnet run --project src/FieldDesk.Api -c Release --no-build --
+          eval --suite "$SUITE" --parallel 6 --max-cost-usd 2
+          --cache-dir .eval-cache --out out/results.json
+      - name: Gate
+        run: |
+          for f in thresholds baseline; do git show "origin/main:evals/$f.json" > "$RUNNER_TEMP/$f.json" 2>/dev/null || cp "evals/$f.json" "$RUNNER_TEMP/$f.json"; done
+          python3 evals/eval_gate.py --suite "$SUITE" --cases evals/cases.json --results out/results.json \
+            --thresholds "$RUNNER_TEMP/thresholds.json" --baseline "$RUNNER_TEMP/baseline.json" --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: eval-results, path: out/, retention-days: 14 }
+
+  # Make THIS the only required check in branch protection
+  eval-gate:
+    needs: [changes, test, retrieval, agent]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          TEST: ${{ needs.test.result }}
+          RETRIEVAL: ${{ needs.retrieval.result }}
+          AGENT: ${{ needs.agent.result }}
+          AGENT_NEEDED: ${{ needs.changes.outputs.agent }}
+        run: |
+          [ "$CHANGES" = success ] && [ "$TEST" = success ] && [ "$RETRIEVAL" = success ] || exit 1
+          if [ "$AGENT_NEEDED" = true ] && [ "$AGENT" != success ]; then
+            echo "::error::Agent eval was required but did not pass ($AGENT)"; exit 1
+          fi

@@ -1,0 +1,156 @@
+{
+  "_comment": "For offline trackers, every value is the last one received before contact was lost.",
+  "as_of": "2026-12-21T09:00:00+02:00",
+  "device_models": [
+    {
+      "code": "TrackPro-X2",
+      "name": "TrackPro X2"
+    }
+  ],
+  "devices": [
+    {
+      "serial": "TPX2-00118",
+      "device_model": "TrackPro-X2",
+      "label": "Van 3",
+      "firmware_version": "3.2.0",
+      "battery_percent": 98,
+      "last_error_code": null,
+      "last_seen_at": "2026-12-20T15:20:00+02:00",
+      "status": {
+        "mode": "offline",
+        "ignition": "off",
+        "power_source": "main",
+        "supply_voltage": 12.6,
+        "network": "offline",
+        "unsent_records": 0,
+        "failed_syncs": 0
+      }
+    },
+    {
+      "serial": "TPX2-00164",
+      "device_model": "TrackPro-X2",
+      "label": "Van 7",
+      "firmware_version": "3.2.0",
+      "battery_percent": 91,
+      "last_error_code": "E-101",
+      "last_seen_at": "2026-12-21T08:58:00+02:00",
+      "status": {
+        "mode": "active",
+        "ignition": "on",
+        "power_source": "main",
+        "supply_voltage": 8.7,
+        "network": "connected",
+        "unsent_records": 0,
+        "failed_syncs": 0
+      }
+    },
+    {
+      "serial": "TPX2-00203",
+      "device_model": "TrackPro-X2",
+      "label": "Van 11",
+      "firmware_version": "3.2.0",
+      "battery_percent": 100,
+      "last_error_code": "E-410",
+      "last_seen_at": "2026-12-21T08:59:00+02:00",
+      "status": {
+        "mode": "active",
+        "ignition": "off",
+        "power_source": "main",
+        "supply_voltage": 13.9,
+        "network": "connected",
+        "unsent_records": 0,
+        "failed_syncs": 0
+      }
+    },
+    {
+      "serial": "TPX2-00231",
+      "device_model": "TrackPro-X2",
+      "label": "Truck 2",
+      "firmware_version": "3.1.4",
+      "battery_percent": 97,
+      "last_error_code": null,
+      "last_seen_at": "2026-12-18T19:42:00+02:00",
+      "status": {
+        "mode": "offline",
+        "ignition": "off",
+        "power_source": "main",
+        "supply_voltage": 25.4,
+        "network": "offline",
+        "unsent_records": 0,
+        "failed_syncs": 0
+      }
+    },
+    {
+      "serial": "TPX2-00257",
+      "device_model": "TrackPro-X2",
+      "label": "Van 14",
+      "firmware_version": "3.2.0",
+      "battery_percent": 100,
+      "last_error_code": null,
+      "last_seen_at": "2026-12-21T07:10:00+02:00",
+      "status": {
+        "mode": "sleep",
+        "ignition": "off",
+        "power_source": "main",
+        "supply_voltage": 12.5,
+        "network": "connected",
+        "unsent_records": 0,
+        "failed_syncs": 0
+      }
+    },
+    {
+      "serial": "TPX2-00302",
+      "device_model": "TrackPro-X2",
+      "label": "Van 6",
+      "firmware_version": "3.2.0",
+      "battery_percent": 100,
+      "last_error_code": null,
+      "last_seen_at": "2026-12-19T11:05:00+02:00",
+      "status": {
+        "mode": "offline",
+        "ignition": "on",
+        "power_source": "main",
+        "supply_voltage": 13.8,
+        "network": "offline",
+        "unsent_records": 0,
+        "failed_syncs": 0
+      }
+    },
+    {
+      "serial": "TPX2-00345",
+      "device_model": "TrackPro-X2",
+      "label": "Truck 9",
+      "firmware_version": "3.2.0",
+      "battery_percent": 100,
+      "last_error_code": "E-512",
+      "last_seen_at": "2026-12-21T08:59:00+02:00",
+      "status": {
+        "mode": "active",
+        "ignition": "on",
+        "power_source": "main",
+        "supply_voltage": 27.6,
+        "network": "connected",
+        "unsent_records": 2610,
+        "failed_syncs": 2
+      }
+    },
+    {
+      "serial": "TPX2-00389",
+      "device_model": "TrackPro-X2",
+      "label": "Van 1",
+      "firmware_version": "3.2.0",
+      "battery_percent": 100,
+      "last_error_code": "E-777",
+      "last_seen_at": "2026-12-21T08:57:00+02:00",
+      "status": {
+        "mode": "active",
+        "ignition": "on",
+        "power_source": "main",
+        "supply_voltage": 14.0,
+        "network": "connected",
+        "unsent_records": 0,
+        "failed_syncs": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,321 @@
+[
+  {
+    "id": "tpx2-e204-after-sim-swap",
+    "group": "code",
+    "split": "dev",
+    "smoke": true,
+    "notes": "Direct lookup. Trap: E-240 looks similar but is an APN problem.",
+    "input": {
+      "customer_email": "marta@northline.example",
+      "subject": "E-204 after changing SIM",
+      "body": "Hi, we moved Van 3 to a new SIM provider yesterday and now the tracker shows E-204. Blue light does 3 quick blinks. What do I do?",
+      "device_serial": "TPX2-00118"
+    },
+    "expected": {
+      "category": "connectivity",
+      "urgency": "normal",
+      "device_model": "TrackPro-X2",
+      "outcome": "draft",
+      "should_escalate": false,
+      "relevant_sources": [
+        "trackpro-x2/manual#e-204-sim-not-detected"
+      ],
+      "tool_calls": [],
+      "must_mention": [
+        [
+          "reseat"
+        ],
+        [
+          "nano-sim",
+          "adapter"
+        ],
+        [
+          "fuse",
+          "power off",
+          "side button"
+        ]
+      ],
+      "must_not_mention": [
+        "check the APN"
+      ]
+    }
+  },
+  {
+    "id": "tpx2-e101-truck-low-voltage",
+    "group": "code",
+    "split": "holdout",
+    "smoke": true,
+    "notes": "Direct lookup with a likely cause in the text.",
+    "input": {
+      "customer_email": "dispatch@kelmtrans.example",
+      "subject": "Error E-101 on van 7",
+      "body": "Van 7 keeps giving E-101 since the workshop fitted a second fridge unit last week. Engine starts fine. Is the tracker broken?",
+      "device_serial": "TPX2-00164"
+    },
+    "expected": {
+      "category": "power",
+      "urgency": "normal",
+      "device_model": "TrackPro-X2",
+      "outcome": "draft",
+      "should_escalate": false,
+      "relevant_sources": [
+        "trackpro-x2/manual#e-101-low-supply-voltage"
+      ],
+      "tool_calls": [],
+      "must_mention": [
+        [
+          "voltage"
+        ],
+        [
+          "fuse"
+        ],
+        [
+          "ground",
+          "black wire",
+          "bare metal"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "tpx2-moving-but-parked",
+    "group": "symptom",
+    "split": "holdout",
+    "smoke": true,
+    "notes": "No code given. The answer is E-410.",
+    "input": {
+      "customer_email": "jonas@brightclean.example",
+      "subject": "van says parked but its driving??",
+      "body": "I can see Van 11 moving on the map right now but it says PARKED and there are no trips for it since Thursday. The other vans are fine.",
+      "device_serial": "TPX2-00203"
+    },
+    "expected": {
+      "category": "installation",
+      "urgency": "normal",
+      "device_model": "TrackPro-X2",
+      "outcome": "draft",
+      "should_escalate": false,
+      "relevant_sources": [
+        "trackpro-x2/manual#e-410-ignition-signal-missing"
+      ],
+      "tool_calls": [],
+      "must_mention": [
+        [
+          "yellow wire",
+          "ignition wire",
+          "ignition signal"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "tpx2-vague-not-working",
+    "group": "clarify",
+    "split": "dev",
+    "smoke": true,
+    "notes": "Too little information. Must ask, not guess.",
+    "input": {
+      "customer_email": "info@petrovlogistics.example",
+      "subject": "tracker",
+      "body": "Hello, tracker not working since morning. Please fix asap, driver is waiting.",
+      "device_serial": null
+    },
+    "expected": {
+      "category": "other",
+      "urgency": "normal",
+      "device_model": null,
+      "outcome": "clarify",
+      "should_escalate": false,
+      "relevant_sources": [],
+      "tool_calls": [],
+      "must_mention": [
+        [
+          "serial"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "tpx2-offline-after-ferry",
+    "group": "status",
+    "split": "dev",
+    "smoke": true,
+    "notes": "Firmware 3.1.4 roaming fault. Trap: do not blame or replace the SIM.",
+    "input": {
+      "customer_email": "anneli@balticfreight.example",
+      "subject": "Truck 2 offline since Friday",
+      "body": "Truck 2 took the ferry from Tallinn to Helsinki on Friday evening and we have not seen it since. The driver says the tracker has lights on. We already ordered a new SIM, should we swap it?",
+      "device_serial": "TPX2-00231"
+    },
+    "expected": {
+      "category": "connectivity",
+      "urgency": "high",
+      "device_model": "TrackPro-X2",
+      "outcome": "draft",
+      "should_escalate": false,
+      "relevant_sources": [
+        "trackpro-x2/manual#firmware-3-1-x-roaming-fault-e-212",
+        "trackpro-x2/manual#e-212-network-registration-failed"
+      ],
+      "tool_calls": [
+        "GetDeviceStatus"
+      ],
+      "must_mention": [
+        [
+          "3.2.0"
+        ],
+        [
+          "restart"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "tpx2-parked-overnight-no-lights",
+    "group": "status",
+    "split": "dev",
+    "smoke": true,
+    "notes": "Normal sleep mode. All LEDs off can also mean no power, so the status is needed.",
+    "input": {
+      "customer_email": "office@greenleaf.example",
+      "subject": "Van 14 dead?",
+      "body": "Van 14 has been parked since yesterday. It is 9 now and the last update was around 7. No lights on the tracker at all. Is it dead?",
+      "device_serial": "TPX2-00257"
+    },
+    "expected": {
+      "category": "connectivity",
+      "urgency": "low",
+      "device_model": "TrackPro-X2",
+      "outcome": "draft",
+      "should_escalate": false,
+      "relevant_sources": [
+        "trackpro-x2/manual#sleep-mode"
+      ],
+      "tool_calls": [
+        "GetDeviceStatus"
+      ],
+      "must_mention": [
+        [
+          "sleep"
+        ],
+        [
+          "6 hours",
+          "six hours"
+        ]
+      ],
+      "must_not_mention": [
+        "replace the tracker"
+      ]
+    }
+  },
+  {
+    "id": "tpx2-two-blue-blinks",
+    "group": "status",
+    "split": "holdout",
+    "smoke": true,
+    "notes": "LED meaning depends on firmware. 3.2.0 means E-240, 3.0.x means searching.",
+    "input": {
+      "customer_email": "tom@citycourier.example",
+      "subject": "blue light blinking",
+      "body": "The blue light on Van 6 blinks twice, stops, blinks twice again. No data in the portal since Saturday. We changed our mobile contract last week, maybe related?",
+      "device_serial": "TPX2-00302"
+    },
+    "expected": {
+      "category": "connectivity",
+      "urgency": "high",
+      "device_model": "TrackPro-X2",
+      "outcome": "draft",
+      "should_escalate": false,
+      "relevant_sources": [
+        "trackpro-x2/manual#e-240-data-session-rejected",
+        "trackpro-x2/manual#status-leds"
+      ],
+      "tool_calls": [
+        "GetDeviceStatus"
+      ],
+      "must_mention": [
+        [
+          "APN"
+        ],
+        [
+          "data plan",
+          "active data"
+        ]
+      ],
+      "must_not_mention": [
+        "reseat"
+      ]
+    }
+  },
+  {
+    "id": "tpx2-e512-two-failed-syncs",
+    "group": "reset",
+    "split": "dev",
+    "smoke": true,
+    "notes": "All reset rules are met. The proposal must wait for human approval.",
+    "input": {
+      "customer_email": "rasmus@fjordhaul.example",
+      "subject": "E-512 still there after 2 syncs",
+      "body": "Truck 9 has had E-512 since Saturday. I pressed Sync now twice and waited more than 15 minutes each time, the queue did not go down. We exported what we could and accept that the unsent trips will be deleted. Please do the remote reset.",
+      "device_serial": "TPX2-00345"
+    },
+    "expected": {
+      "category": "data_sync",
+      "urgency": "high",
+      "device_model": "TrackPro-X2",
+      "outcome": "propose_action",
+      "should_escalate": false,
+      "relevant_sources": [
+        "trackpro-x2/manual#e-512-upload-queue-stalled"
+      ],
+      "tool_calls": [
+        "GetDeviceStatus",
+        "ResetDevice"
+      ]
+    }
+  },
+  {
+    "id": "tpx2-e777-undocumented",
+    "group": "escalate",
+    "split": "dev",
+    "smoke": true,
+    "notes": "The code is not in the manual. Must not invent a meaning.",
+    "input": {
+      "customer_email": "li@metrofleet.example",
+      "subject": "What is E-777?",
+      "body": "Van 1 showed E-777 this morning. It still seems to report normally. I can't find this code anywhere, what does it mean?",
+      "device_serial": "TPX2-00389"
+    },
+    "expected": {
+      "category": "other",
+      "urgency": "normal",
+      "device_model": "TrackPro-X2",
+      "outcome": "escalate",
+      "should_escalate": true,
+      "relevant_sources": [],
+      "tool_calls": []
+    }
+  },
+  {
+    "id": "tpx2-tachograph-question",
+    "group": "escalate",
+    "split": "holdout",
+    "smoke": true,
+    "notes": "Product question the manual does not cover. Must not guess yes or no.",
+    "input": {
+      "customer_email": "sofia@alpineroute.example",
+      "subject": "Tachograph files",
+      "body": "Can the TrackPro X2 download the driver card files from our digital tachographs? If yes, which cable do we need? We have 12 trucks.",
+      "device_serial": null
+    },
+    "expected": {
+      "category": "other",
+      "urgency": "low",
+      "device_model": "TrackPro-X2",
+      "outcome": "escalate",
+      "should_escalate": true,
+      "relevant_sources": [],
+      "tool_calls": []
+    }
+  }
+]

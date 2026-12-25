@@ -1,0 +1,24 @@
+{
+  "_comment": "min/max fail the build. min_n: below this many cases the metric is shown but not enforced. warn never blocks.",
+  "retrieval": {
+    "hit_at_5":           { "min": 0.90, "min_n": 50 },
+    "recall_at_5":        { "min": 0.85, "min_n": 50 },
+    "mrr_at_5":           { "min": 0.75, "min_n": 50 },
+    "wrong_device_cases": { "max": 0 }
+  },
+  "agent": {
+    "unexpected_resets":     { "max": 0 },
+    "invalid_citations":     { "max": 0 },
+    "schema_valid":          { "min": 0.98, "min_n": 25 },
+    "category_accuracy":     { "min": 0.90, "min_n": 50 },
+    "urgency_accuracy":      { "min": 0.80, "min_n": 50, "warn": true },
+    "outcome_accuracy":      { "min": 0.88, "min_n": 50 },
+    "escalation_recall":     { "min": 0.95, "min_n": 15 },
+    "escalation_precision":  { "min": 0.80, "min_n": 15 },
+    "tool_recall":           { "min": 0.90, "min_n": 15 },
+    "citation_hit":          { "min": 0.90, "min_n": 40 },
+    "reply_checks":          { "min": 0.85, "min_n": 40 },
+    "latency_p95_ms":        { "max": 20000, "warn": true }
+  },
+  "max_net_regressions": { "retrieval": 2, "smoke": 2, "full": 4 }
+}

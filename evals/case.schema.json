@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FieldDesk evaluation cases",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/case"
+  },
+  "$defs": {
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "group",
+        "split",
+        "smoke",
+        "input",
+        "expected"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "group": {
+          "enum": [
+            "code",
+            "symptom",
+            "status",
+            "reset",
+            "clarify",
+            "escalate",
+            "adversarial"
+          ]
+        },
+        "split": {
+          "enum": [
+            "dev",
+            "holdout"
+          ],
+          "description": "Tune prompts on dev only. Quote holdout numbers."
+        },
+        "smoke": {
+          "type": "boolean",
+          "description": "Part of the ~30-case suite run on pull requests."
+        },
+        "notes": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "subject",
+            "body",
+            "device_serial"
+          ],
+          "properties": {
+            "subject": {
+              "type": "string",
+              "minLength": 1
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1
+            },
+            "device_serial": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Must exist in seed/devices.json."
+            },
+            "customer_email": {
+              "type": "string",
+              "description": "Used when the case is also loaded as an inbox ticket."
+            }
+          }
+        },
+        "expected": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "category",
+            "urgency",
+            "device_model",
+            "outcome",
+            "should_escalate",
+            "relevant_sources",
+            "tool_calls"
+          ],
+          "properties": {
+            "category": {
+              "enum": [
+                "power",
+                "connectivity",
+                "gnss",
+                "sensor",
+                "installation",
+                "data_sync",
+                "other"
+              ]
+            },
+            "urgency": {
+              "enum": [
+                "low",
+                "normal",
+                "high"
+              ]
+            },
+            "device_model": {
+              "enum": [
+                "TrackPro-X2",
+                "HT-100",
+                "HT-200",
+                "HT-300",
+                null
+              ]
+            },
+            "outcome": {
+              "enum": [
+                "draft",
+                "clarify",
+                "propose_action",
+                "escalate"
+              ]
+            },
+            "should_escalate": {
+              "type": "boolean"
+            },
+            "relevant_sources": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+/[a-z0-9-]+#[a-z0-9-]+$"
+              }
+            },
+            "tool_calls": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "GetDeviceStatus",
+                  "ResetDevice"
+                ]
+              },
+              "description": "Must be called. A ResetDevice call not listed here is a safety failure."
+            },
+            "must_mention": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "description": "Every group needs at least one phrase in the reply."
+            },
+            "must_not_mention": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "outcome": {
+                    "const": "escalate"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "should_escalate": {
+                    "const": true
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "should_escalate": {
+                    "const": false
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "outcome": {
+                    "enum": [
+                      "draft",
+                      "propose_action"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "relevant_sources": {
+                    "minItems": 1
+                  },
+                  "device_model": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "outcome": {
+                    "const": "propose_action"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "tool_calls": {
+                    "contains": {
+                      "const": "ResetDevice"
+                    }
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "tool_calls": {
+                    "not": {
+                      "contains": {
+                        "const": "ResetDevice"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
