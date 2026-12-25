@@ -1,28 +1,119 @@
 using System.Security.Cryptography;
 using System.Text;
 using FieldDesk.Api.Data;
+using FieldDesk.Api.Features.Knowledge;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
+using Pgvector;
 
 namespace FieldDesk.Api.Features.Seeding;
 
-/// <summary>Applies migrations and inserts the seed rows that are missing. Existing rows are never changed.</summary>
-public class DatabaseSeeder(FieldDeskDbContext db, ILogger<DatabaseSeeder> logger)
+/// <summary>
+/// Applies migrations and inserts the seed rows that are missing. Existing rows are never changed, with one exception:
+/// a manual whose content hash changed gets new chunks.
+/// </summary>
+public class DatabaseSeeder(
+    FieldDeskDbContext db,
+    IEmbeddingGenerator<string, Embedding<float>> generator,
+    EmbeddingOptions embeddingOptions,
+    ILogger<DatabaseSeeder> logger)
 {
-    public async Task SeedAsync(string devicesPath, string casesPath, CancellationToken cancellationToken = default)
+    public async Task SeedAsync(
+        string devicesPath, string casesPath, string manualsPath, CancellationToken cancellationToken = default)
     {
         var data = await SeedData.LoadAsync(devicesPath, casesPath, cancellationToken);
+        var manuals = await LoadManualsAsync(manualsPath, data.DeviceFile, cancellationToken);
 
+        // Nothing is written before this line, so every problem with the input leaves the database as it was.
         await db.Database.MigrateAsync(cancellationToken);
+
+        // One transaction, so a failure leaves nothing half-loaded. SaveChanges alone does not cover ExecuteDelete.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         var models = await AddMissingModelsAsync(data.DeviceFile, cancellationToken);
         var devices = await AddMissingDevicesAsync(data.DeviceFile, models, cancellationToken);
+        var loadedManuals = await AddOrReplaceManualsAsync(manuals, models, cancellationToken);
         var skippedCases = await AddMissingTicketsAsync(data, devices, cancellationToken);
 
-        // One SaveChanges is one transaction, so a failure leaves nothing half-loaded.
         var rows = await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         logger.LogInformation(
-            "Seeding finished. Rows added: {Rows}. Cases skipped because they have no customer email: {SkippedCases}",
-            rows, skippedCases);
+            "Seeding finished. Rows written: {Rows}. Manuals added or replaced: {LoadedManuals}. "
+            + "Cases skipped because they have no customer email: {SkippedCases}",
+            rows, loadedManuals, skippedCases);
+    }
+
+    private sealed record ManualWithVectors(LoadedManual Manual, string ContentHash, List<Vector> Vectors);
+
+    private async Task<List<ManualWithVectors>> LoadManualsAsync(
+        string manualsPath, DeviceFile file, CancellationToken cancellationToken)
+    {
+        var modelCodes = file.DeviceModels.Select(m => m.Code).ToHashSet();
+        var result = new List<ManualWithVectors>();
+        foreach (var manual in await ManualLibrary.LoadAsync(manualsPath, cancellationToken))
+        {
+            var entry = manual.Entry;
+            if (!modelCodes.Contains(entry.DeviceModel))
+            {
+                throw new SeedException($"Manual '{entry.File}' has unknown device model '{entry.DeviceModel}'.");
+            }
+
+            var embeddings = await generator.GenerateAsync(
+                manual.Sections.Select(EmbeddingText.ForSection), cancellationToken: cancellationToken);
+            result.Add(new ManualWithVectors(
+                manual,
+                ManualChunker.ComputeContentHash(
+                    entry, manual.Text, embeddingOptions.Model, embeddingOptions.Dimensions),
+                embeddings.Select(e => new Vector(e.Vector)).ToList()));
+        }
+
+        return result;
+    }
+
+    /// <summary>Returns the number of manuals that were new or changed.</summary>
+    private async Task<int> AddOrReplaceManualsAsync(
+        List<ManualWithVectors> manuals, Dictionary<string, DeviceModel> models, CancellationToken cancellationToken)
+    {
+        var existing = await db.Manuals.ToDictionaryAsync(m => m.SourcePath, cancellationToken);
+        var changed = 0;
+        foreach (var (loaded, contentHash, vectors) in manuals)
+        {
+            var entry = loaded.Entry;
+            if (existing.TryGetValue(entry.File, out var manual))
+            {
+                if (manual.ContentHash == contentHash)
+                {
+                    continue;
+                }
+
+                await db.ManualChunks.Where(c => c.ManualId == manual.Id).ExecuteDeleteAsync(cancellationToken);
+                manual.ContentHash = contentHash;
+                manual.Title = entry.Title;
+            }
+            else
+            {
+                // The path from the manifest, because full paths differ between Docker and a local run.
+                manual = new Manual { SourcePath = entry.File, ContentHash = contentHash, Title = entry.Title };
+                db.Manuals.Add(manual);
+            }
+
+            manual.DeviceModel = models[entry.DeviceModel];
+            manual.Kind = entry.Kind;
+            db.ManualChunks.AddRange(loaded.Sections.Zip(vectors, (section, vector) => new ManualChunk
+            {
+                Manual = manual,
+                DeviceModel = manual.DeviceModel,
+                Ordinal = section.Ordinal,
+                SourceKey = section.SourceKey,
+                Heading = section.Heading,
+                Content = section.Content,
+                ErrorCodes = section.ErrorCodes,
+                Embedding = vector
+            }));
+            changed++;
+        }
+
+        return changed;
     }
 
     private async Task<Dictionary<string, DeviceModel>> AddMissingModelsAsync(

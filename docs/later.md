@@ -11,3 +11,8 @@ Ideas and known issues that are outside the current milestone.
 ## Evals
 
 - Set `hit_at_5` in `evals/thresholds.json` back to `min` 0.90 once 50 cases have an expected source.
+
+## Manuals
+
+- Removing a manual from `manuals.json` leaves its rows in the database. Renaming its `file` fails, because the old
+  rows still use the same source keys. Until then, run `docker compose down -v` and seed again.

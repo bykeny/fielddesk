@@ -12,9 +12,9 @@ public static class EmbeddingsCommand
     {
         try
         {
-            var options = GetOptions(app);
-            var manuals = await ManualLibrary.LoadAsync(SeedCommand.GetPath(app, "Seed:ManualsPath"), default);
-            var cases = await SeedData.ReadAsync<List<SeedCase>>(SeedCommand.GetPath(app, "Seed:CasesPath"), default);
+            var options = app.Services.GetRequiredService<EmbeddingOptions>();
+            var manuals = await ManualLibrary.LoadAsync(SeedCommand.GetPath(app.Services, "Seed:ManualsPath"), default);
+            var cases = await SeedData.ReadAsync<List<SeedCase>>(SeedCommand.GetPath(app.Services, "Seed:CasesPath"), default);
 
             var cache = EmbeddingCache.Load(options);
             using var generator = new CachedEmbeddingGenerator(
@@ -28,11 +28,15 @@ public static class EmbeddingsCommand
         }
     }
 
-    public static EmbeddingOptions GetOptions(WebApplication app) => new(
-        app.Configuration["Embeddings:Model"] ?? throw new SeedException("Setting 'Embeddings:Model' is missing."),
-        app.Configuration.GetValue<int?>("Embeddings:Dimensions")
-            ?? throw new SeedException("Setting 'Embeddings:Dimensions' is missing."),
-        SeedCommand.GetPath(app, "Embeddings:CachePath"));
+    public static EmbeddingOptions GetOptions(IServiceProvider services)
+    {
+        var configuration = services.GetRequiredService<IConfiguration>();
+        return new EmbeddingOptions(
+            configuration["Embeddings:Model"] ?? throw new SeedException("Setting 'Embeddings:Model' is missing."),
+            configuration.GetValue<int?>("Embeddings:Dimensions")
+                ?? throw new SeedException("Setting 'Embeddings:Dimensions' is missing."),
+            SeedCommand.GetPath(services, "Embeddings:CachePath"));
+    }
 
     /// <summary>Every text that seeding and the retrieval eval need.</summary>
     public static List<string> GetTexts(IEnumerable<LoadedManual> manuals, IEnumerable<SeedCase> cases) =>

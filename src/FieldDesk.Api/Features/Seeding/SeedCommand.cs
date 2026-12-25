@@ -1,3 +1,5 @@
+using FieldDesk.Api.Features.Knowledge;
+
 namespace FieldDesk.Api.Features.Seeding;
 
 /// <summary>Handles "dotnet run -- seed" and returns the process exit code.</summary>
@@ -6,14 +8,17 @@ public static class SeedCommand
     public static async Task<int> RunAsync(WebApplication app)
     {
         await using var scope = app.Services.CreateAsyncScope();
-        var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
-
         try
         {
-            await seeder.SeedAsync(GetPath(app, "Seed:DevicesPath"), GetPath(app, "Seed:CasesPath"));
+            // Inside the try, because creating the seeder reads the settings and the embedding cache.
+            var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
+            await seeder.SeedAsync(
+                GetPath(app.Services, "Seed:DevicesPath"),
+                GetPath(app.Services, "Seed:CasesPath"),
+                GetPath(app.Services, "Seed:ManualsPath"));
             return 0;
         }
-        catch (SeedException exception)
+        catch (Exception exception) when (exception is SeedException or EmbeddingException)
         {
             await Console.Error.WriteLineAsync($"Seeding failed: {exception.Message}");
             return 1;
@@ -21,9 +26,9 @@ public static class SeedCommand
     }
 
     // Relative paths start at the content root, which is the project folder under "dotnet run".
-    public static string GetPath(WebApplication app, string key)
+    public static string GetPath(IServiceProvider services, string key)
     {
-        var path = app.Configuration[key] ?? throw new SeedException($"Setting '{key}' is missing.");
-        return Path.GetFullPath(path, app.Environment.ContentRootPath);
+        var path = services.GetRequiredService<IConfiguration>()[key] ?? throw new SeedException($"Setting '{key}' is missing.");
+        return Path.GetFullPath(path, services.GetRequiredService<IHostEnvironment>().ContentRootPath);
     }
 }

@@ -4,12 +4,19 @@ using FieldDesk.Api.Features.Knowledge;
 using FieldDesk.Api.Features.Seeding;
 using FieldDesk.Api.Features.Tickets;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<FieldDeskDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default"), npgsql => npgsql.UseVector()));
 builder.Services.AddScoped<DatabaseSeeder>();
+builder.Services.AddScoped<HybridSearch>();
+builder.Services.AddSingleton(EmbeddingsCommand.GetOptions);
+builder.Services.AddSingleton(services => EmbeddingCache.Load(services.GetRequiredService<EmbeddingOptions>()));
+// Cache only, even if a key is configured. Only the "embeddings" command calls Gemini.
+builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(services => new CachedEmbeddingGenerator(
+    services.GetRequiredService<EmbeddingCache>(), services.GetRequiredService<EmbeddingOptions>(), inner: null));
 
 builder.Services.AddOpenApi();
 builder.Services.AddValidation();
