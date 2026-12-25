@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+out/
+TestResults/
+
+# IDE and OS
+.vs/
+.vscode/
+.idea/
+*.user
+.DS_Store
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
