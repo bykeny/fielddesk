@@ -21,7 +21,7 @@ public static class SeedCommand
     }
 
     // Relative paths start at the content root, which is the project folder under "dotnet run".
-    private static string GetPath(WebApplication app, string key)
+    public static string GetPath(WebApplication app, string key)
     {
         var path = app.Configuration[key] ?? throw new SeedException($"Setting '{key}' is missing.");
         return Path.GetFullPath(path, app.Environment.ContentRootPath);

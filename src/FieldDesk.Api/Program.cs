@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using FieldDesk.Api.Data;
+using FieldDesk.Api.Features.Knowledge;
 using FieldDesk.Api.Features.Seeding;
 using FieldDesk.Api.Features.Tickets;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,11 @@ var app = builder.Build();
 if (args is ["seed", ..])
 {
     return await SeedCommand.RunAsync(app);
+}
+
+if (args is ["embeddings", ..])
+{
+    return await EmbeddingsCommand.RunAsync(app);
 }
 
 // Together these give every error a ProblemDetails body: exceptions, and empty 4xx/5xx responses.
