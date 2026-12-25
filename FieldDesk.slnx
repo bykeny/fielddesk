@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FieldDesk.Api/FieldDesk.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FieldDesk.Tests/FieldDesk.Tests.csproj" />
+  </Folder>
+</Solution>

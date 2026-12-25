@@ -1,0 +1,48 @@
+# Local development only. The password is not a secret, so ports are published on this computer only.
+name: fielddesk
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: fielddesk
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:5433:5432" # 5433, because a local PostgreSQL often uses 5432
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # "-h localhost" skips the temporary server that only runs while the database is first created.
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "fielddesk"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  seed:
+    build: .
+    command: ["seed"]
+    environment:
+      # GSS (Kerberos) is off, because the image lacks its library and Npgsql would log an error.
+      ConnectionStrings__Default: &connection Host=db;Database=fielddesk;Username=postgres;Password=postgres;GSS Encryption Mode=Disable
+      Seed__DevicesPath: /data/devices.json
+      Seed__CasesPath: /data/cases.json
+    volumes:
+      # Mounted here only, so the API container never has the labelled answers.
+      - ./seed/devices.json:/data/devices.json:ro
+      - ./evals/cases.json:/data/cases.json:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    environment:
+      ConnectionStrings__Default: *connection
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:

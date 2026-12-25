@@ -1,0 +1,9 @@
+# Later
+
+Ideas and known issues that are outside the current milestone.
+
+## API
+
+- Empty `?page=` and `?pageSize=` return 400, while an empty `?status=` is accepted.
+- Device serials are case-sensitive.
+- `/tickets` returns 500 after about 4 seconds when the database is down. 503 would be better.

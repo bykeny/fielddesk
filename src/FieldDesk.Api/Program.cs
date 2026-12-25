@@ -1,0 +1,44 @@
+using System.Text.Json.Serialization;
+using FieldDesk.Api.Data;
+using FieldDesk.Api.Features.Seeding;
+using FieldDesk.Api.Features.Tickets;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<FieldDeskDbContext>(options =>
+    options.UseNpgsql(builder.Configuration.GetConnectionString("Default"), npgsql => npgsql.UseVector()));
+builder.Services.AddScoped<DatabaseSeeder>();
+
+builder.Services.AddOpenApi();
+builder.Services.AddValidation();
+builder.Services.AddProblemDetails();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+// In Development a malformed request throws by default. Return a plain 400 in every environment.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+
+var app = builder.Build();
+
+if (args is ["seed", ..])
+{
+    return await SeedCommand.RunAsync(app);
+}
+
+// Together these give every error a ProblemDetails body: exceptions, and empty 4xx/5xx responses.
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.MapGet("/health", async (FieldDeskDbContext db, CancellationToken cancellationToken) =>
+    await db.Database.CanConnectAsync(cancellationToken)
+        ? Results.Ok(new { status = "healthy" })
+        : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
+app.MapTicketEndpoints();
+
+app.Run();
+return 0;
