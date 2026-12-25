@@ -1,0 +1,8 @@
+# Send only what the Dockerfile copies. This also keeps evals/cases.json out of every image.
+*
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!src/
+**/bin/
+**/obj/
