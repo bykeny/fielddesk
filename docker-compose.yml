@@ -26,10 +26,14 @@ services:
       ConnectionStrings__Default: &connection Host=db;Database=fielddesk;Username=postgres;Password=postgres;GSS Encryption Mode=Disable
       Seed__DevicesPath: /data/devices.json
       Seed__CasesPath: /data/cases.json
+      Seed__ManualsPath: /data/manuals/manuals.json
+      Embeddings__CachePath: /data/embeddings.json
     volumes:
       # Mounted here only, so the API container never has the labelled answers.
       - ./seed/devices.json:/data/devices.json:ro
       - ./evals/cases.json:/data/cases.json:ro
+      - ./seed/manuals:/data/manuals:ro
+      - ./seed/embeddings.json:/data/embeddings.json:ro
     depends_on:
       db:
         condition: service_healthy

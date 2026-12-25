@@ -1,9 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- "dotnet user-secrets" keeps the Gemini API key in the user profile, outside this repository. -->
+    <UserSecretsId>fielddesk-api</UserSecretsId>
+    <!-- "dotnet run" starts in the project folder by default. This keeps the folder where the command was typed, so
+         a relative output path works as expected. ASPNETCORE_CONTENTROOT in launchSettings.json still points at the
+         project folder. -->
+    <RunWorkingDirectory>$(MSBuildStartupDirectory)</RunWorkingDirectory>
+  </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Google.GenAI" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <!-- Npgsql only asks for 10.0.15. This keeps the API and the tests on the same EF Core patch. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Pgvector.EntityFrameworkCore" />
   </ItemGroup>

@@ -20,3 +20,19 @@ jobs:
       - run: dotnet build -warnaserror
       # The tests start their own PostgreSQL container. Docker is already on the runner.
       - run: dotnet test --no-build
+
+  # No secrets: the embeddings come from the committed cache.
+  retrieval-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: docker compose up -d --wait db
+      - run: dotnet run --project src/FieldDesk.Api -- seed
+      - run: dotnet run --project src/FieldDesk.Api -- eval --suite retrieval --out out/results.json
+      - run: >-
+          python3 evals/eval_gate.py --suite retrieval --cases evals/cases.json --results out/results.json
+          --thresholds evals/thresholds.json --baseline evals/baseline.json --summary "$GITHUB_STEP_SUMMARY"

@@ -14,6 +14,8 @@
   <ItemGroup>
     <Content Include="../../seed/devices.json" Link="devices.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../evals/cases.json" Link="cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../docs/hybrid-search.sql" Link="hybrid-search.sql" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../seed/manuals/*" LinkBase="manuals" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

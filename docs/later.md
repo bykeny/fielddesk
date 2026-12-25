@@ -7,3 +7,12 @@ Ideas and known issues that are outside the current milestone.
 - Empty `?page=` and `?pageSize=` return 400, while an empty `?status=` is accepted.
 - Device serials are case-sensitive.
 - `/tickets` returns 500 after about 4 seconds when the database is down. 503 would be better.
+
+## Evals
+
+- Set `hit_at_5` in `evals/thresholds.json` back to `min` 0.90 once 50 cases have an expected source.
+
+## Manuals
+
+- Removing a manual from `manuals.json` leaves its rows in the database. Renaming its `file` fails, because the old
+  rows still use the same source keys. Until then, run `docker compose down -v` and seed again.

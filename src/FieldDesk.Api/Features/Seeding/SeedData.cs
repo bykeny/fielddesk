@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace FieldDesk.Api.Features.Seeding;
 
@@ -33,7 +34,8 @@ public record SeedData(DeviceFile DeviceFile, List<SeedCase> Cases)
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         // Report a missing or null field here instead of failing later in the database.
         RespectRequiredConstructorParameters = true,
-        RespectNullableAnnotations = true
+        RespectNullableAnnotations = true,
+        Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
     };
 
     public static async Task<SeedData> LoadAsync(
@@ -58,7 +60,7 @@ public record SeedData(DeviceFile DeviceFile, List<SeedCase> Cases)
         return new SeedData(deviceFile, cases);
     }
 
-    private static async Task<T> ReadAsync<T>(string path, CancellationToken cancellationToken)
+    public static async Task<T> ReadAsync<T>(string path, CancellationToken cancellationToken)
     {
         if (!File.Exists(path))
         {
