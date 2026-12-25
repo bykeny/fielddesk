@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using FieldDesk.Api.Data;
+using FieldDesk.Api.Features.Evals;
 using FieldDesk.Api.Features.Knowledge;
 using FieldDesk.Api.Features.Seeding;
 using FieldDesk.Api.Features.Tickets;
@@ -12,6 +13,7 @@ builder.Services.AddDbContext<FieldDeskDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("Default"), npgsql => npgsql.UseVector()));
 builder.Services.AddScoped<DatabaseSeeder>();
 builder.Services.AddScoped<HybridSearch>();
+builder.Services.AddScoped<RetrievalEval>();
 builder.Services.AddSingleton(EmbeddingsCommand.GetOptions);
 builder.Services.AddSingleton(services => EmbeddingCache.Load(services.GetRequiredService<EmbeddingOptions>()));
 // Cache only, even if a key is configured. Only the "embeddings" command calls Gemini.
@@ -36,6 +38,11 @@ if (args is ["seed", ..])
 if (args is ["embeddings", ..])
 {
     return await EmbeddingsCommand.RunAsync(app);
+}
+
+if (args is ["eval", ..])
+{
+    return await EvalCommand.RunAsync(app, args);
 }
 
 // Together these give every error a ProblemDetails body: exceptions, and empty 4xx/5xx responses.

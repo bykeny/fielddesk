@@ -11,6 +11,9 @@ Portfolio project, so I must be able to explain every line in an interview.
 - All tests (Docker must be running): `dotnet test`
 - One test class: `dotnet test --filter FullyQualifiedName~ClassName`
 - Migrate and seed: `dotnet run --project src/FieldDesk.Api -- seed`
+- Retrieval eval (needs a seeded database): `dotnet run --project src/FieldDesk.Api -- eval --suite retrieval --out out/results.json`
+- Gate: `python evals/eval_gate.py --suite retrieval --cases evals/cases.json --results out/results.json --thresholds evals/thresholds.json --baseline evals/baseline.json`
+- Update the embedding cache: `dotnet run --project src/FieldDesk.Api -- embeddings`. Only the user runs this, because it uses their API key.
 
 ## Architecture decisions
 - One API project organised by feature. No MediatR, repositories, AutoMapper or extra layer projects.

@@ -25,7 +25,7 @@ public static class SeedCommand
         }
     }
 
-    // Relative paths start at the content root, which is the project folder under "dotnet run".
+    // Relative paths start at the content root, which launchSettings.json sets to the project folder.
     public static string GetPath(IServiceProvider services, string key)
     {
         var path = services.GetRequiredService<IConfiguration>()[key] ?? throw new SeedException($"Setting '{key}' is missing.");
