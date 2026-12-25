@@ -28,12 +28,10 @@ public class RetrievalEval(FieldDeskDbContext db, HybridSearch search, Embedding
         WriteIndented = true
     };
 
-    public async Task<EvalResults> RunAsync(List<SeedCase> cases, CancellationToken cancellationToken)
+    public async Task<EvalResults> RunAsync(
+        List<LoadedManual> manuals, List<SeedCase> cases, CancellationToken cancellationToken)
     {
-        if (!await db.ManualChunks.AnyAsync(cancellationToken))
-        {
-            throw new SeedException("The database has no manuals. Run \"seed\" first.");
-        }
+        await CheckManualsAreCurrentAsync(manuals, cancellationToken);
 
         var modelIds = await db.Devices.ToDictionaryAsync(d => d.Serial, d => d.DeviceModelId, cancellationToken);
         var results = new List<EvalCaseResult>();
@@ -48,6 +46,22 @@ public class RetrievalEval(FieldDeskDbContext db, HybridSearch search, Embedding
     }
 
     public static string ToJson(EvalResults results) => JsonSerializer.Serialize(results, JsonOptions);
+
+    /// <summary>Outdated chunks would give a wrong score without any sign of it.</summary>
+    private async Task CheckManualsAreCurrentAsync(List<LoadedManual> manuals, CancellationToken cancellationToken)
+    {
+        var storedHashes = await db.Manuals.ToDictionaryAsync(m => m.SourcePath, m => m.ContentHash, cancellationToken);
+        foreach (var manual in manuals)
+        {
+            var currentHash = ManualChunker.ComputeContentHash(
+                manual.Entry, manual.Text, embeddingOptions.Model, embeddingOptions.Dimensions);
+            if (storedHashes.GetValueOrDefault(manual.Entry.File) != currentHash)
+            {
+                throw new SeedException(
+                    $"Manual '{manual.Entry.File}' is missing or outdated in the database. Run \"seed\" first.");
+            }
+        }
+    }
 
     private async Task<List<string>> SearchAsync(
         string caseId, SeedCaseInput input, Dictionary<string, int> modelIds, CancellationToken cancellationToken)

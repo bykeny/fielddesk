@@ -118,6 +118,37 @@ public sealed class EmbeddingTests : IDisposable
         Assert.Equal([["three"]], next.Requests);
     }
 
+    [Fact]
+    public async Task A_timeout_reports_what_was_saved()
+    {
+        var stalled = new FakeGenerator { FailAfter = 1, Failure = new TaskCanceledException("timeout") };
+
+        var (exitCode, _, error) = await UpdateAsync(EmbeddingCache.Load(_options), stalled, ["one", "two"]);
+
+        Assert.Equal(1, exitCode);
+        Assert.Contains("did not answer in time", error);
+        Assert.Contains("Saved 1 of 2", error);
+        Assert.NotNull(EmbeddingCache.Load(_options).Find("one"));
+    }
+
+    [Fact]
+    public void A_save_that_fails_halfway_keeps_the_existing_file()
+    {
+        var cache = EmbeddingCache.Load(_options);
+        cache.Add("old", [1, 2, 3]);
+        cache.Save();
+        Assert.False(File.Exists(_options.CachePath + ".tmp"));
+
+        // A folder with the temporary file's name makes the write fail before the swap.
+        Directory.CreateDirectory(_options.CachePath + ".tmp");
+        cache.Add("new", [1, 2, 3]);
+        Assert.ThrowsAny<Exception>(cache.Save);
+
+        var reloaded = EmbeddingCache.Load(_options);
+        Assert.NotNull(reloaded.Find("old"));
+        Assert.Null(reloaded.Find("new"));
+    }
+
     private async Task<(int ExitCode, string Output, string Error)> UpdateAsync(
         EmbeddingCache cache, FakeGenerator inner, List<string> texts)
     {
@@ -134,13 +165,14 @@ public sealed class EmbeddingTests : IDisposable
         public int Vectors { get; init; } = 1;
         public int Dimensions { get; init; } = 3;
         public int FailAfter { get; init; } = int.MaxValue;
+        public Exception Failure { get; init; } = new ApiException("Quota exceeded", 429);
 
         public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
             IEnumerable<string> values, EmbeddingGenerationOptions? options, CancellationToken cancellationToken)
         {
             if (Requests.Count == FailAfter)
             {
-                throw new ApiException("Quota exceeded", 429);
+                throw Failure;
             }
 
             Requests.Add(values.ToArray());

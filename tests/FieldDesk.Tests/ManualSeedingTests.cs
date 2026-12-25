@@ -96,6 +96,28 @@ public sealed class ManualSeedingTests(PostgresFixture postgres) : IDisposable
     }
 
     [Fact]
+    public async Task A_manual_listed_twice_fails_before_anything_is_written()
+    {
+        var manifest = CopyManuals();
+        // Different slugs, so the source keys do not clash.
+        await File.WriteAllTextAsync(
+            manifest,
+            """
+            [
+              {"file":"trackpro-x2-manual.md","device_model":"TrackPro-X2","kind":"Manual","slug":"a","title":"A"},
+              {"file":"trackpro-x2-manual.md","device_model":"TrackPro-X2","kind":"Manual","slug":"b","title":"B"}
+            ]
+            """,
+            Cancel);
+
+        var exception = await Assert.ThrowsAsync<SeedException>(() =>
+            PostgresFixture.SeedAsync(_database, manualsPath: manifest));
+
+        Assert.Contains("listed more than once", exception.Message);
+        await AssertDatabaseWasNotCreatedAsync();
+    }
+
+    [Fact]
     public async Task A_missing_embedding_fails_before_anything_is_written()
     {
         var options = new EmbeddingOptions("fake", FakeEmbeddings.Dimensions, Path.Combine(_folder.FullName, "none.json"));

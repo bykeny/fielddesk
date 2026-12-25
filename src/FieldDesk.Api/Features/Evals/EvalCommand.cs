@@ -18,9 +18,12 @@ public static class EvalCommand
         await using var scope = app.Services.CreateAsyncScope();
         try
         {
+            var manuals = await ManualLibrary.LoadAsync(
+                SeedCommand.GetPath(app.Services, "Seed:ManualsPath"), default);
             var cases = await SeedData.ReadAsync<List<SeedCase>>(
                 SeedCommand.GetPath(app.Services, "Seed:CasesPath"), default);
-            var results = await scope.ServiceProvider.GetRequiredService<RetrievalEval>().RunAsync(cases, default);
+            var results = await scope.ServiceProvider.GetRequiredService<RetrievalEval>()
+                .RunAsync(manuals, cases, default);
 
             // Relative to where the user ran the command. RunWorkingDirectory in the project file makes that work.
             var path = Path.GetFullPath(outPath);

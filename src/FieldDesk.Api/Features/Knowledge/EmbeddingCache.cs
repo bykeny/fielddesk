@@ -90,8 +90,13 @@ public class EmbeddingCache
         return unused.Count;
     }
 
-    public void Save() =>
-        File.WriteAllText(_options.CachePath, JsonSerializer.Serialize(_entries, JsonOptions) + "\n");
+    /// <summary>Writes a second file and then swaps it in, so stopping halfway never damages the existing cache.</summary>
+    public void Save()
+    {
+        var temporaryPath = _options.CachePath + ".tmp";
+        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(_entries, JsonOptions) + "\n");
+        File.Move(temporaryPath, _options.CachePath, overwrite: true);
+    }
 
     private string CreateKey(string text) => Convert.ToHexStringLower(
         SHA256.HashData(Encoding.UTF8.GetBytes($"{_options.Model}\n{_options.Dimensions}\n{text}")));

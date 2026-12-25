@@ -14,6 +14,13 @@ public static class ManualLibrary
     public static async Task<List<LoadedManual>> LoadAsync(string manifestPath, CancellationToken cancellationToken)
     {
         var entries = await SeedData.ReadAsync<List<ManualEntry>>(manifestPath, cancellationToken);
+        // The file identifies a manual in the database, so it can only be listed once.
+        var repeated = entries.GroupBy(e => e.File).FirstOrDefault(g => g.Count() > 1);
+        if (repeated is not null)
+        {
+            throw new SeedException($"Manual '{repeated.Key}' is listed more than once in {manifestPath}.");
+        }
+
         var folder = Path.GetDirectoryName(Path.GetFullPath(manifestPath))!;
 
         var manuals = new List<LoadedManual>();

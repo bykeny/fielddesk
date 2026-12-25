@@ -67,12 +67,15 @@ public static class EmbeddingsCommand
                 await output.WriteLineAsync($"Embedded {added} of {missing.Count}");
             }
         }
-        // ApiException, the SDK's error type, is an HttpRequestException too.
-        catch (HttpRequestException exception)
+        // ApiException, the SDK's error type, is an HttpRequestException too. A timeout is an OperationCanceledException.
+        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
         {
-            var reason = exception is ApiException { StatusCode: 429 }
-                ? "Gemini's rate limit was reached and waiting did not help."
-                : $"The request to Gemini failed: {exception.Message}";
+            var reason = exception switch
+            {
+                ApiException { StatusCode: 429 } => "Gemini's rate limit was reached and waiting did not help.",
+                OperationCanceledException => "Gemini did not answer in time.",
+                _ => $"The request to Gemini failed: {exception.Message}"
+            };
             await error.WriteLineAsync(
                 $"{reason}\nSaved {added} of {missing.Count} missing embeddings. Run the command again to continue.");
             return 1;
@@ -95,8 +98,14 @@ public static class EmbeddingsCommand
             return null;
         }
 
-        // The SDK does not retry by default. These waits of about 10, 20 and 40 seconds outlast a per-minute limit.
-        var http = new HttpOptions { RetryOptions = new HttpRetryOptions { Attempts = 4, InitialDelay = 10 } };
+        // By default the SDK does not retry and has no timeout, so a stalled request would hang forever.
+        var http = new HttpOptions
+        {
+            // Milliseconds, for each attempt.
+            Timeout = 30_000,
+            // Waits of about 10, 20 and 40 seconds outlast a per-minute limit.
+            RetryOptions = new HttpRetryOptions { Attempts = 4, InitialDelay = 10 }
+        };
         // vertexAI is set here, because otherwise an environment variable could switch it on.
         return new Client(vertexAI: false, apiKey: apiKey, httpOptions: http)
             .AsIEmbeddingGenerator(options.Model, options.Dimensions);
