@@ -1,6 +1,8 @@
 using FieldDesk.Api.Data;
+using FieldDesk.Api.Features.Seeding;
 using FieldDesk.Tests;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -27,4 +29,15 @@ public sealed class PostgresFixture : IAsyncLifetime
         new(new DbContextOptionsBuilder<FieldDeskDbContext>()
             .UseNpgsql(connectionString, npgsql => npgsql.UseVector())
             .Options);
+
+    /// <summary>Seeds with a new context each time, like a new run of the command.</summary>
+    public static async Task SeedAsync(string connectionString, string? casesPath = null)
+    {
+        await using var db = CreateContext(connectionString);
+        var seeder = new DatabaseSeeder(db, NullLogger<DatabaseSeeder>.Instance);
+        await seeder.SeedAsync(
+            Path.Combine(AppContext.BaseDirectory, "devices.json"),
+            casesPath ?? Path.Combine(AppContext.BaseDirectory, "cases.json"),
+            TestContext.Current.CancellationToken);
+    }
 }
