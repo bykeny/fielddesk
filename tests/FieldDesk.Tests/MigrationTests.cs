@@ -10,7 +10,7 @@ public class MigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Migration_applies_to_an_empty_database_and_enables_vector()
     {
-        await using var db = postgres.CreateContextForNewDatabase();
+        await using var db = PostgresFixture.CreateContext(postgres.NewDatabase());
 
         await db.Database.MigrateAsync(Cancel);
 
@@ -30,7 +30,7 @@ public class MigrationTests(PostgresFixture postgres)
     [Fact]
     public async Task Database_rejects_an_invalid_ticket_status()
     {
-        await using var db = postgres.CreateContextForNewDatabase();
+        await using var db = PostgresFixture.CreateContext(postgres.NewDatabase());
         await db.Database.MigrateAsync(Cancel);
 
         // Raw SQL, because the C# enum cannot hold an invalid value.

@@ -11,6 +11,10 @@
     <PackageReference Include="xunit.v3.mtp-off" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="../../seed/devices.json" Link="devices.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../evals/cases.json" Link="cases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/FieldDesk.Api/FieldDesk.Api.csproj" />
   </ItemGroup>

@@ -17,16 +17,14 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 
-    /// <summary>Returns a context for a new database that does not exist yet. Migrating creates it.</summary>
-    public FieldDeskDbContext CreateContextForNewDatabase()
+    /// <summary>Names a new database that does not exist yet. Migrating creates it.</summary>
+    public string NewDatabase() => new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
     {
-        var connectionString = new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
-        {
-            Database = $"test_{Guid.NewGuid():N}"
-        }.ConnectionString;
+        Database = $"test_{Guid.NewGuid():N}"
+    }.ConnectionString;
 
-        return new FieldDeskDbContext(new DbContextOptionsBuilder<FieldDeskDbContext>()
+    public static FieldDeskDbContext CreateContext(string connectionString) =>
+        new(new DbContextOptionsBuilder<FieldDeskDbContext>()
             .UseNpgsql(connectionString, npgsql => npgsql.UseVector())
             .Options);
-    }
 }
