@@ -107,7 +107,8 @@
                 "low",
                 "normal",
                 "high"
-              ]
+              ],
+              "description": "Judge by the facts, not by how urgent the customer sounds. high: a safety risk, or no new data has reached the portal for more than a day, including records that are stuck on the device. normal: any other fault or possible fault, or not enough information to tell. low: nothing is wrong, or it is a general question."
             },
             "device_model": {
               "enum": [
