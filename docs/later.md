@@ -15,6 +15,7 @@ Ideas and known issues that are outside the current milestone.
   0.95 / `min_n` 15.
 - Starting the API during an agent eval marks the eval's active run as `Failed`, because startup recovery assumes that
   nothing else runs the agent.
+- The eval traces have no timings or retry counts, so a slow case can't be explained.
 - Killing the agent eval (not Ctrl+C, which is handled) leaves one ticket in the inbox.
 
 ## Agent
