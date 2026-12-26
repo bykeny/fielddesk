@@ -251,11 +251,13 @@ public sealed class ReplyEndpointTests(PostgresFixture postgres) : IAsyncLifetim
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM ticket_messages WHERE ticket_id = {_host.TicketId} FOR UPDATE", Cancel);
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM tickets WHERE id = {_host.TicketId} FOR UPDATE", Cancel);
         var requests = new[] { first(), second() };
+        // Outside of the transaction, because inside it PostgreSQL would show the same activity at every look.
+        await using var monitor = PostgresFixture.CreateContext(_host.Database);
         var waiting = 0;
         for (var i = 0; i < 100 && waiting < 2; i++)
         {
             await Task.Delay(50, Cancel);
-            waiting = await db.Database.SqlQuery<int>(
+            waiting = await monitor.Database.SqlQuery<int>(
                 $"""
                 SELECT count(*)::int AS "Value" FROM pg_stat_activity
                 WHERE datname = current_database() AND wait_event_type = 'Lock'
