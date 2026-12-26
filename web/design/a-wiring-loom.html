@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A, wiring loom</title>
+<style>
+@font-face { font-family: Barlow; font-weight: 400; src: url(fonts/barlow-latin-400-normal.woff2); }
+@font-face { font-family: Barlow; font-weight: 500; src: url(fonts/barlow-latin-500-normal.woff2); }
+@font-face { font-family: Barlow; font-weight: 600; src: url(fonts/barlow-latin-600-normal.woff2); }
+:root {
+  --enamel: #F3F6F5; --ink: #1C2B2D; --wire: #1F5F8B; --ignition: #E0A800; --ground: #5C6B6C;
+  --line: #C3CDCC;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--enamel); color: var(--ink); font: 400 16px/1.5 Barlow, sans-serif; }
+h1 { font-size: 26px; line-height: 1.2; font-weight: 600; }
+h2 { font-size: 15px; line-height: 24px; font-weight: 500; color: var(--ground); margin-bottom: 8px; }
+h3 { font-size: 18px; line-height: 1.3; font-weight: 600; margin-bottom: 6px; }
+a { color: var(--wire); }
+:focus-visible { outline: 3px solid var(--wire); outline-offset: 2px; }
+p + p, p + ol, p + ul { margin-top: 10px; }
+ol, ul { padding-left: 22px; }
+li + li { margin-top: 6px; }
+
+.bar { display: flex; gap: 28px; align-items: center; height: 44px; padding: 0 28px; border-bottom: 1px solid var(--line); }
+.bar strong { font-weight: 600; font-size: 18px; }
+.head { display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: baseline; padding: 14px 28px 16px; }
+.head .facts { display: flex; flex-wrap: wrap; gap: 2px 22px; color: var(--ground); }
+.status { margin-left: auto; font-weight: 600; border-left: 10px solid var(--ignition); padding-left: 10px; }
+
+.board { position: relative; display: grid; grid-template-columns: 280px 82px 414px 142px minmax(0, 1fr); padding: 0 28px 28px; }
+.problem { grid-column: 1; border-right: 2px solid var(--ink); padding-right: 16px; }
+.reply { grid-column: 3; }
+.manual { grid-column: 5; border-left: 2px solid var(--ink); padding-left: 20px; }
+.manual section + section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.sheet { background: #fff; border: 2px solid var(--ink); padding: 16px 20px 18px; font-size: 17px; }
+.tracker { margin-top: 20px; }
+.tracker dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 15px; line-height: 21px; }
+.tracker dt { color: var(--ground); }
+.steps { margin-top: 20px; font-size: 15px; }
+.steps ol { padding-left: 18px; }
+.steps li + li { margin-top: 1px; }
+.fine { font-size: 14px; line-height: 20px; color: var(--ground); }
+#missing { margin-top: 10px; font-size: 15px; }
+#missing:empty { display: none; }
+
+mark { background: none; color: inherit; font-weight: 600; white-space: nowrap; border-bottom: 2px solid var(--wire); }
+mark.on { background: var(--wire); color: #fff; }
+#meaning { margin-top: 10px; }
+.missing { border-bottom: 2px dotted var(--ground); }
+
+#wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#wires path { fill: none; }
+/* Every second section gets a dark wire, so a wire that crosses the others can still be followed. */
+[data-circuit] { --circuit: var(--wire); }
+[data-circuit="1"] { --circuit: var(--ink); }
+#wires .gap { stroke: var(--enamel); stroke-width: 7; }
+#wires .wire { stroke: var(--circuit); stroke-width: 2; }
+#wires circle { fill: var(--circuit); }
+.has-selection #wires g:not(.on) .wire { stroke: var(--line); }
+.has-selection #wires g:not(.on) circle { fill: var(--line); }
+#wires g.on .wire { stroke-width: 3.5; }
+.pins { list-style: none; padding: 0; }
+.pin { position: absolute; margin: 0 !important; height: 22px; padding: 0 6px; color: #fff; font-weight: 500; font-size: 14px; line-height: 22px; white-space: nowrap; background: var(--circuit); }
+.pin.left { transform: translateX(-100%); }
+.pin.on { box-shadow: 0 0 0 2px var(--enamel), 0 0 0 4px var(--circuit); z-index: 1; }
+.pin .where { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 28px; background: var(--enamel); border-top: 2px solid var(--ink); }
+button { font: 500 16px/1 Barlow, sans-serif; color: var(--ink); height: 42px; padding: 0 18px; background: #fff; border: 2px solid var(--ink); border-radius: 3px; cursor: pointer; }
+button.go { background: var(--ignition); font-weight: 600; }
+#prototype-note { padding: 14px 28px; font-size: 14px; background: #fff; }
+
+@media (max-width: 1180px) {
+  .head, .bar, .actions, #prototype-note { padding-left: 16px; padding-right: 16px; }
+  .status { margin-left: 0; }
+  .board { display: flex; flex-direction: column; gap: 24px; padding: 0 16px 24px; }
+  .problem { border: 0; padding: 0; display: contents; }
+  .tracker { order: 3; margin: 0; }
+  .steps { margin-top: 20px; }
+  .manual { order: 2; padding-left: 16px; }
+  #wires { display: none; }
+  /* No room for wires, so the same pins become a list that names both ends. */
+  .pins { border-left: 2px solid var(--wire); margin: 0 0 0 16px; padding: 14px 0 4px; }
+  .pin, .pin.left { position: relative; transform: none; height: auto; background: none; color: inherit; padding: 5px 0 5px 22px; white-space: normal; font-size: 15px; line-height: 20px; display: grid; grid-template-columns: 84px 1fr; }
+  .pin::before { content: ''; position: absolute; left: 0; top: 14px; width: 14px; border-top: 2px solid var(--circuit); }
+  .pin.on { box-shadow: none; color: var(--wire); }
+  .pin .where { position: static; width: auto; height: auto; clip-path: none; }
+}
+@media (max-width: 480px) { .actions button { padding: 0 13px; } .actions .fine { font-size: 13px; } }
+</style>
+</head>
+<body>
+<header class="bar"><strong>FieldDesk</strong><a href="#">Inbox</a></header>
+<main>
+  <div class="head">
+    <h1>Truck 2 offline since Friday</h1>
+    <div class="facts"><span>anneli@balticfreight.example</span><span>Received 21 Dec, 08:55</span><span>Normal urgency</span></div>
+    <div class="status">Draft ready, waiting for you</div>
+  </div>
+
+  <div class="board">
+    <div class="problem">
+      <section data-place="ticket">
+        <h2>Customer's message</h2>
+        <p><mark data-t="truck2">Truck 2</mark> took the ferry from Tallinn to Helsinki on Friday evening and we have not seen it since. The driver says the tracker has lights on. We already ordered a new SIM, should we swap it?</p>
+      </section>
+      <section class="tracker" data-place="device">
+        <h2>Tracker TPX2-00231, last known values</h2>
+        <dl>
+          <dt>Last report</dt><dd>18 Dec 19:42, 2 days 13 h before this check</dd>
+          <dt>Firmware</dt><dd><mark data-t="v314">3.1.4</mark></dd>
+          <dt>Mode</dt><dd>Offline</dd>
+          <dt>Network</dt><dd>Offline</dd>
+          <dt>Ignition</dt><dd>Off</dd>
+          <dt>Power</dt><dd>Main, 25.4 V</dd>
+          <dt>Backup battery</dt><dd>97%</dd>
+          <dt>Last error</dt><dd>None</dd>
+          <dt>Unsent records</dt><dd>0</dd>
+          <dt>Failed syncs</dt><dd>0</dd>
+        </dl>
+      </section>
+    </div>
+
+    <div class="reply">
+      <h2>Draft reply</h2>
+      <div class="sheet" id="draft-text"></div>
+      <ul class="pins" id="pins" aria-label="Where the draft's codes, versions and numbers were found"></ul>
+      <p id="missing"></p>
+      <p id="meaning" class="fine">Connected terms appear in both places. That does not prove the reply is right.</p>
+      <section class="steps">
+        <h2>What the agent did</h2>
+        <ol><li>Checked the tracker</li><li>Searched the manual for "E-212"</li><li>Wrote this draft</li></ol>
+      </section>
+    </div>
+
+    <div class="manual">
+      <h2>Manual sections cited by the draft</h2>
+      <div id="sections"></div>
+    </div>
+    <svg id="wires" aria-hidden="true"></svg>
+  </div>
+
+  <div class="actions">
+    <button class="go">Send reply</button><button>Edit draft</button><button>Reject draft</button>
+    <span class="fine">Sending is simulated, no email leaves FieldDesk.</span>
+  </div>
+</main>
+<p id="prototype-note"></p>
+
+<script src="content.js"></script>
+<script>
+const board = document.querySelector('.board');
+const sheet = document.querySelector('.sheet');
+const pins = document.querySelector('#pins');
+const svg = document.querySelector('#wires');
+
+// One wire for each place in which a term was found. The body of a section comes before its heading.
+const wires = current.terms.flatMap(term => term.found.map(place => {
+  const root = document.querySelector(`[data-place="${place}"]`);
+  const target = root.querySelector(`:is(p, li, dd) [data-t="${term.key}"]`) ?? root.querySelector(`[data-t="${term.key}"]`);
+  const left = place === 'ticket' || place === 'device';
+  const pin = document.createElement('li');
+  pin.className = left ? 'pin left' : 'pin';
+  pin.dataset.t = term.key;
+  pin.tabIndex = 0;
+  const circuit = Math.max(0, current.sections.findIndex(s => s.id === place)) % 2;
+  pin.dataset.circuit = circuit;
+  pin.innerHTML = `<span>${term.text}</span><span class="where">${placeNames[place]}</span>`;
+  pins.append(pin);
+  return { key: term.key, circuit, left, pin, target, source: sheet.querySelector(`[data-t="${term.key}"]`) };
+}));
+
+// Move ends that are closer than `gap` apart. Ends on one line may take any order there, so the order of the
+// draft is kept and their wires don't cross.
+function spread(ends, gap) {
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + gap);
+}
+
+const between = (y, a, b) => y > Math.min(a, b) && y < Math.max(a, b);
+// Lanes are listed from the draft outwards. Wire a uses a lane nearer to the draft than wire b.
+const crossings = (a, b) => (between(b.from.y, a.from.y, a.to.y) ? 1 : 0) + (between(a.to.y, b.from.y, b.to.y) ? 1 : 0);
+
+// Swap neighbouring lanes for as long as that removes a crossing.
+function sortLanes(list) {
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let i = 1; i < list.length; i++) {
+      if (crossings(list[i], list[i - 1]) < crossings(list[i - 1], list[i])) {
+        [list[i - 1], list[i]] = [list[i], list[i - 1]];
+        changed = true;
+      }
+    }
+  }
+}
+
+function draw() {
+  svg.innerHTML = '';
+  for (const w of wires) w.pin.style.cssText = '';
+  if (getComputedStyle(svg).display === 'none') return;
+  const origin = board.getBoundingClientRect();
+  const box = el => { const r = el.getClientRects()[0]; return { x: r.left - origin.left, y: (r.top + r.bottom) / 2 - origin.top }; };
+  const edge = el => { const r = el.getBoundingClientRect(); return { left: r.left - origin.left, right: r.right - origin.left }; };
+  const draft = edge(sheet);
+
+  for (const left of [true, false]) {
+    const side = wires.filter(w => w.left === left);
+    if (!side.length) continue;
+    for (const w of side) { w.from = box(w.source); w.to = box(w.target); }
+    const sameLine = (a, b) => Math.abs(a.y - b.y) < 4;
+    side.sort((a, b) => sameLine(a.from, b.from) ? a.from.x - b.from.x : a.from.y - b.from.y);
+    spread(side.map(w => w.from), 26);
+    spread([...side].sort((a, b) => sameLine(a.to, b.to) ? a.from.y - b.from.y : a.to.y - b.to.y).map(w => w.to), 9);
+    for (const w of side) {
+      w.pin.style.top = `${w.from.y - 11}px`;
+      w.pin.style.left = `${left ? draft.left : draft.right}px`;
+    }
+    const end = left ? edge(document.querySelector('.problem')).right : edge(document.querySelector('.manual')).left;
+    const starts = side.map(w => edge(w.pin)[left ? 'left' : 'right']);
+    const inner = left ? Math.min(...starts) : Math.max(...starts);
+    sortLanes(side);
+    side.forEach((w, i) => {
+      const lane = inner + (end - inner) * (i + 1) / (side.length + 1);
+      const start = edge(w.pin)[left ? 'left' : 'right'];
+      const path = `M${start} ${w.from.y}H${lane}V${w.to.y}H${end}`;
+      svg.insertAdjacentHTML('beforeend', `<g data-t="${w.key}" data-circuit="${w.circuit}"><path class="gap" d="${path}"/><path class="wire" d="${path}"/><circle cx="${end}" cy="${w.to.y}" r="4"/></g>`);
+    });
+  }
+}
+document.fonts.ready.then(draw);
+addEventListener('resize', draw);
+</script>
+</body>
+</html>
