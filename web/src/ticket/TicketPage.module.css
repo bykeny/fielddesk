@@ -1,0 +1,139 @@
+.message {
+  padding: 16px 28px 20px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  align-items: baseline;
+  padding: 14px 28px 16px;
+}
+
+.head h1 {
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 22px;
+  color: var(--ground);
+}
+
+.status {
+  margin-left: auto;
+}
+
+/* The text columns, with room for the wires between them. */
+.board {
+  position: relative;
+  display: grid;
+  grid-template-columns: 280px 82px minmax(0, 1fr) 48px 340px;
+  padding: 0 28px 40px;
+}
+
+.wired {
+  grid-template-columns: 280px 82px 414px 142px minmax(0, 1fr);
+}
+
+.problem {
+  grid-column: 1;
+  border-right: 2px solid var(--ink);
+  padding-right: 16px;
+}
+
+.customer p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tracker {
+  margin-top: 20px;
+}
+
+.middle {
+  grid-column: 3;
+}
+
+.middle .steps {
+  margin-top: 20px;
+}
+
+.manual,
+.side {
+  grid-column: 5;
+  border-left: 2px solid var(--ink);
+  padding-left: 20px;
+}
+
+.plan {
+  padding-left: 20px;
+  font-size: 15px;
+}
+
+.plan li + li {
+  margin-top: 4px;
+}
+
+/* Sticks to the window, but at the end of the page it is below the content, so it never hides the end. */
+.actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 12px 28px;
+  background: var(--enamel);
+  border-top: 2px solid var(--ink);
+}
+
+@media (max-width: 1180px) {
+  .message,
+  .head,
+  .actions {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .status {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  /* One column: message, draft with its connections, manual, tracker, agent's steps. */
+  .board,
+  .wired {
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    padding: 0 16px 36px;
+  }
+
+  .problem,
+  .middle {
+    display: contents;
+  }
+
+  .manual {
+    order: 1;
+    padding-left: 16px;
+  }
+
+  .tracker {
+    order: 2;
+    margin: 0;
+  }
+
+  .steps,
+  .middle .steps {
+    order: 3;
+    margin: 0;
+  }
+
+  .side {
+    border: 0;
+    padding: 0;
+  }
+}

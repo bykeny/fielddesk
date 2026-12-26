@@ -1,0 +1,27 @@
+.bar {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  height: 44px;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bar strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.unknown {
+  padding: 28px;
+}
+
+@media (max-width: 1180px) {
+  .bar {
+    padding: 0 16px;
+  }
+
+  .unknown {
+    padding: 28px 16px;
+  }
+}

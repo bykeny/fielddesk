@@ -1,0 +1,20 @@
+/* The same width with and without the mark, so the names line up in the inbox. */
+.status,
+.waiting {
+  display: inline-block;
+  border-left: 10px solid transparent;
+  padding-left: 10px;
+}
+
+.waiting {
+  border-left-color: var(--act);
+  font-weight: 600;
+}
+
+/* Below each other there is nothing to line up with. */
+@media (max-width: 860px) {
+  .status {
+    border: 0;
+    padding: 0;
+  }
+}

@@ -49,7 +49,11 @@ builder.Services.AddOpenApi();
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+{
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    // The web default also accepts numbers as strings. Then OpenAPI, and the web app's types, would say "number or string".
+    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+});
 // In Development a malformed request throws by default. Return a plain 400 in every environment.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 

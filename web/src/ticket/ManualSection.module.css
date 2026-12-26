@@ -1,0 +1,45 @@
+.section + .section {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.section {
+  /* Not "anywhere", which would squeeze table columns until words break. */
+  overflow-wrap: break-word;
+}
+
+.section > * + * {
+  margin-top: 8px;
+}
+
+.section :is(ol, ul) {
+  padding-left: 22px;
+}
+
+.section li + li {
+  margin-top: 6px;
+}
+
+.section strong {
+  font-weight: 600;
+}
+
+.section table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 21px;
+}
+
+.section :is(th, td) {
+  text-align: left;
+  vertical-align: top;
+  padding: 5px 10px 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.section th {
+  font-weight: 500;
+  color: var(--ground);
+}

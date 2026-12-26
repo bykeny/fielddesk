@@ -1,0 +1,17 @@
+.term {
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  border-bottom: 2px solid var(--wire);
+}
+
+.selected {
+  background: var(--wire);
+  color: var(--sheet);
+}
+
+.missing {
+  white-space: nowrap;
+  border-bottom: 2px dotted var(--ground);
+}

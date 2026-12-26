@@ -1,0 +1,14 @@
+.notice {
+  border-left: 4px solid var(--ink);
+  padding: 2px 0 2px 14px;
+  max-width: 720px;
+  overflow-wrap: anywhere;
+}
+
+.notice strong {
+  font-weight: 600;
+}
+
+.notice button {
+  margin-top: 10px;
+}

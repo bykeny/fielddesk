@@ -1,0 +1,21 @@
+.steps {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.steps ol {
+  padding-left: 20px;
+}
+
+.steps li + li {
+  margin-top: 4px;
+}
+
+.steps strong {
+  font-weight: 600;
+}
+
+.reason {
+  display: block;
+  color: var(--ground);
+}

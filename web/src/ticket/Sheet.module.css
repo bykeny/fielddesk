@@ -1,0 +1,57 @@
+.sheet {
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  padding: 16px 20px 18px;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.sheet > * + *,
+.record > * + * {
+  margin-top: 10px;
+}
+
+/* Exactly as it will be sent, with its line breaks. */
+.letter {
+  white-space: pre-wrap;
+}
+
+.below > * {
+  margin-top: 12px;
+}
+
+.record {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.record h2 {
+  margin-bottom: 4px;
+}
+
+.record h2 + * {
+  margin-top: 0;
+}
+
+.earlier {
+  white-space: pre-wrap;
+  border-left: 2px solid var(--line);
+  padding-left: 14px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  font-size: 16px;
+}
+
+.facts dt {
+  color: var(--ground);
+}
+
+.deleted {
+  color: var(--delete);
+  font-weight: 600;
+}
