@@ -3,15 +3,29 @@ import { Link, useSearchParams } from 'react-router';
 import { getTickets, type TicketListItem, type TicketStatus } from '../api/client';
 import { capitalize, formatAge, formatDateTime } from '../format';
 import { Notice } from '../Notice';
-import { allStatuses, statusNames, waitsForPerson } from '../status';
+import { allStatuses, statusesForPerson, statusNames, waitsForPerson } from '../status';
 import { StatusLabel } from '../StatusLabel';
 import styles from './InboxPage.module.css';
 
+interface Filter {
+  /** The value of "status" in the URL. */
+  key: string;
+  name: string;
+  statuses: TicketStatus[];
+}
+
+const allTickets: Filter = { key: '', name: 'All', statuses: [] };
+const filters: Filter[] = [
+  { key: 'NeedsYou', name: 'Needs you', statuses: statusesForPerson },
+  allTickets,
+  ...allStatuses.map(status => ({ key: status, name: statusNames[status], statuses: [status] })),
+];
+
 /** The filter and the page are in the URL, so a view can be reloaded, bookmarked and shared. */
-function inboxUrl(status: TicketStatus | null, page = 1): string {
+function inboxUrl(filter: Filter, page = 1): string {
   const query = new URLSearchParams();
-  if (status) {
-    query.set('status', status);
+  if (filter.key) {
+    query.set('status', filter.key);
   }
 
   if (page > 1) {
@@ -24,11 +38,11 @@ function inboxUrl(status: TicketStatus | null, page = 1): string {
 export function InboxPage() {
   const [query] = useSearchParams();
   // Anything else in the URL means "all tickets" and "page 1".
-  const status = allStatuses.find(s => s === query.get('status')) ?? null;
+  const filter = filters.find(f => f.key === query.get('status')) ?? allTickets;
   const page = /^[1-9]\d{0,5}$/.test(query.get('page') ?? '') ? Number(query.get('page')) : 1;
   const tickets = useQuery({
-    queryKey: ['tickets', status, page],
-    queryFn: () => getTickets(status, page),
+    queryKey: ['tickets', filter.key, page],
+    queryFn: () => getTickets(filter.statuses, page),
     // Keep the old rows on the screen while the next page loads.
     placeholderData: keepPreviousData,
     refetchInterval: q => (q.state.data?.items.some(t => t.status === 'Processing') ? 3000 : false),
@@ -39,10 +53,8 @@ export function InboxPage() {
       <title>Inbox, FieldDesk</title>
       <h1>Inbox</h1>
       <nav className={styles.filter} aria-label="Filter by status">
-        {[null, ...allStatuses].map(s => (
-          <Link key={s ?? 'all'} to={inboxUrl(s)} aria-current={s === status ? 'page' : undefined}>
-            {s ? statusNames[s] : 'All'}
-          </Link>
+        {filters.map(f => (
+          <Link key={f.key} to={inboxUrl(f)} aria-current={f === filter ? 'page' : undefined}>{f.name}</Link>
         ))}
       </nav>
 
@@ -56,7 +68,7 @@ export function InboxPage() {
       {tickets.data && (
         <TicketTable
           tickets={tickets.data.items}
-          status={status}
+          filter={filter}
           page={page}
           pageCount={Math.max(1, Math.ceil(tickets.data.totalCount / tickets.data.pageSize))}
           totalCount={tickets.data.totalCount}
@@ -68,21 +80,25 @@ export function InboxPage() {
 
 interface TableProps {
   tickets: TicketListItem[];
-  status: TicketStatus | null;
+  filter: Filter;
   page: number;
   pageCount: number;
   totalCount: number;
 }
 
-function TicketTable({ tickets, status, page, pageCount, totalCount }: TableProps) {
+function TicketTable({ tickets, filter, page, pageCount, totalCount }: TableProps) {
   if (totalCount === 0) {
-    return status
-      ? <p>No ticket has the status “{statusNames[status]}”. <Link to="/">Show all tickets</Link></p>
+    if (filter.key === 'NeedsYou') {
+      return <p>No ticket needs you right now. <Link to="/">Show all tickets</Link></p>;
+    }
+
+    return filter.key
+      ? <p>No ticket has the status “{filter.name}”. <Link to="/">Show all tickets</Link></p>
       : <p>There are no tickets yet. Load the sample tickets with the seed command from the README.</p>;
   }
 
   if (tickets.length === 0) {
-    return <p>This page is empty. <Link to={inboxUrl(status)}>Go to the first page</Link></p>;
+    return <p>This page is empty. <Link to={inboxUrl(filter)}>Go to the first page</Link></p>;
   }
 
   const now = Date.now();
@@ -121,8 +137,8 @@ function TicketTable({ tickets, status, page, pageCount, totalCount }: TableProp
       </table>
       <div className={styles.paging}>
         <span>{totalCount} {totalCount === 1 ? 'ticket' : 'tickets'}, page {page} of {pageCount}</span>
-        {page > 1 && <Link to={inboxUrl(status, page - 1)}>Previous page</Link>}
-        {page < pageCount && <Link to={inboxUrl(status, page + 1)}>Next page</Link>}
+        {page > 1 && <Link to={inboxUrl(filter, page - 1)}>Previous page</Link>}
+        {page < pageCount && <Link to={inboxUrl(filter, page + 1)}>Next page</Link>}
       </div>
     </>
   );

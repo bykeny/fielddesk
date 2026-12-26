@@ -25,7 +25,7 @@ This is harmless: EF Core looks for its history table before creating it.
 | Endpoint | What it does |
 |---|---|
 | `GET /health` | 200 if the database is reachable, otherwise 503 |
-| `GET /tickets?status=&page=&pageSize=` | Lists tickets, newest first |
+| `GET /tickets?status=&page=&pageSize=` | Lists tickets, newest first. Repeat `status` for several statuses |
 | `GET /tickets/{id}` | One ticket with its device, messages and their citations |
 | `POST /tickets` | Creates a ticket from `subject`, `body`, `customerEmail` and optional `deviceSerial` |
 | `POST /messages/{id}/send` | Sends an AI draft, with an optional edited `body`. The ticket becomes `Resolved`, or `AwaitingCustomer` after a question |

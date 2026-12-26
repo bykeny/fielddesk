@@ -57,6 +57,27 @@ public sealed class TicketEndpointTests(PostgresFixture postgres) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task List_filters_by_several_statuses()
+    {
+        await using (var db = PostgresFixture.CreateContext(_database))
+        {
+            await SetStatusAsync("tracker", TicketStatus.Escalated);
+            await SetStatusAsync("What is E-777?", TicketStatus.DraftReady);
+            await SetStatusAsync("Van 14 dead?", TicketStatus.Resolved);
+
+            Task SetStatusAsync(string subject, TicketStatus status) => db.Tickets.Where(t => t.Subject == subject)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, status), Cancel);
+        }
+
+        var waiting = await GetListAsync("/tickets?status=DraftReady&status=AwaitingApproval&status=escalated&pageSize=1&page=2");
+        Assert.Equal((2, 2), (waiting.TotalCount, waiting.Page));
+        Assert.Single(waiting.Items);
+        Assert.Equal(2, (await GetListAsync("/tickets?status=Escalated&status=DraftReady&status=Escalated")).Items.Count);
+        // Empty means every status, as before.
+        Assert.Equal(10, (await GetListAsync("/tickets?status=")).TotalCount);
+    }
+
+    [Fact]
     public async Task List_pages_do_not_overlap()
     {
         var all = await GetListAsync("/tickets");
@@ -76,6 +97,8 @@ public sealed class TicketEndpointTests(PostgresFixture postgres) : IAsyncLifeti
     [InlineData("page=abc")]
     [InlineData("status=Nonsense")]
     [InlineData("status=1")]
+    [InlineData("status=New&status=Nonsense")]
+    [InlineData("status=New,Resolved")]
     [InlineData("status=New%00")]
     public async Task List_rejects_invalid_parameters(string query)
     {

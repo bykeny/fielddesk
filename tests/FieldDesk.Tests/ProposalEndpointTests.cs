@@ -53,6 +53,59 @@ public class ProposalEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task An_open_proposal_shows_each_rule_with_the_current_value()
+    {
+        var gateway = new FakeDeviceGateway();
+        var (host, _, proposal) = await AgentTestHost.StartPausedAsync(postgres, gateway);
+        await using var hostLifetime = host;
+
+        Assert.Equal(
+            [
+                new ResetRuleResult("last error E-512", true, "E-512"),
+                new ResetRuleResult("at least 2 failed syncs", true, "2"),
+                new ResetRuleResult("mode active", true, "active"),
+                new ResetRuleResult("network connected", true, "connected"),
+                new ResetRuleResult("main power", true, "main")
+            ],
+            await GetRulesAsync());
+
+        // The queue recovered by itself, and the tracker stopped reporting its power source.
+        await using var db = PostgresFixture.CreateContext(host.Database);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            UPDATE devices SET last_error_code = NULL,
+                simulated_status = simulated_status - 'power_source' || jsonb_build_object('failed_syncs', 0)
+            WHERE serial = {AgentTestHost.ResettableSerial}
+            """, Cancel);
+
+        Assert.Equal(
+            [
+                new ResetRuleResult("last error E-512", false, "none"),
+                new ResetRuleResult("at least 2 failed syncs", false, "0"),
+                new ResetRuleResult("mode active", true, "active"),
+                new ResetRuleResult("network connected", true, "connected"),
+                new ResetRuleResult("main power", false, null)
+            ],
+            await GetRulesAsync());
+
+        // The rules on the screen can be old, so approving checks them again.
+        using var response = await host.PostApproveAsync(proposal.Id);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(ProposedActionStatus.Failed, (await host.GetProposalsAsync()).Single().Status);
+        Assert.Empty(gateway.Calls);
+        Assert.Empty(await GetRulesAsync());
+
+        async Task<List<ResetRuleResult>> GetRulesAsync() =>
+            (await host.GetAsync<AgentRunDetails>($"/agent-runs/{proposal.AgentRunId}")).Proposal!.Rules;
+    }
+
+    [Fact]
+    public void The_model_still_reads_the_same_description_of_the_rules() =>
+        Assert.Equal(
+            "A reset needs all of: last error E-512, at least 2 failed syncs, mode active, network connected, main power.",
+            ResetRules.Description);
+
+    [Fact]
     public async Task Reject_returns_the_run_after_it_continued()
     {
         var gateway = new FakeDeviceGateway();

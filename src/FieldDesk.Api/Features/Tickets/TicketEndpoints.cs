@@ -16,27 +16,30 @@ public static class TicketEndpoints
         tickets.MapPost("/", CreateAsync);
     }
 
+    // "?status=DraftReady&status=Escalated" lists tickets with either status.
     // The upper limit on page keeps (page - 1) * pageSize inside an int.
     private static async Task<Results<Ok<TicketListResponse>, ValidationProblem>> ListAsync(
         FieldDeskDbContext db,
         CancellationToken cancellationToken,
-        string? status = null,
+        string[]? status = null,
         [Range(1, 1_000_000)] int page = 1,
         [Range(1, 100)] int pageSize = 20)
     {
         IQueryable<Ticket> query = db.Tickets;
-        if (!string.IsNullOrEmpty(status))
+        // An empty "?status=" means every status.
+        var names = (status ?? []).Where(s => s.Length > 0).ToList();
+        if (names.Count > 0)
         {
             // Compare names, because Enum.TryParse would also accept numbers such as "1".
-            var name = Enum.GetNames<TicketStatus>()
-                .FirstOrDefault(n => n.Equals(status, StringComparison.OrdinalIgnoreCase));
-            if (name is null)
+            var statuses = Enum.GetValues<TicketStatus>()
+                .Where(s => names.Contains(s.ToString(), StringComparer.OrdinalIgnoreCase))
+                .ToList();
+            if (names.Any(n => !statuses.Any(s => s.ToString().Equals(n, StringComparison.OrdinalIgnoreCase))))
             {
                 return Invalid("status", $"Use one of: {string.Join(", ", Enum.GetNames<TicketStatus>())}.");
             }
 
-            var parsed = Enum.Parse<TicketStatus>(name);
-            query = query.Where(t => t.Status == parsed);
+            query = query.Where(t => statuses.Contains(t.Status));
         }
 
         var totalCount = await query.CountAsync(cancellationToken);

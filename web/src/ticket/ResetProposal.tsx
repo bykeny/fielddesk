@@ -1,41 +1,117 @@
 import type { Proposal } from '../api/client';
-import { formatDateTime, formatDuration, formatRecords } from '../format';
+import { capitalize, formatDateTime, formatDuration, formatRecords } from '../format';
 import { Text } from '../Text';
+import type { ChangeForms, Forms } from './forms';
 import styles from './Sheet.module.css';
+import { TextField } from './TextField';
 
-/** A reset that is still open: what it would delete, why the agent asks for it, and until when it can be decided. */
-export function ResetRequest({ proposal }: { proposal: Proposal }) {
+export const NOTE_LENGTH = 1000;
+
+/** "2,610 records", or words that are still true if the tracker did not report the number. */
+export const recordsToDelete = (proposal: Proposal) =>
+  proposal.unsentRecords === null ? 'all unsent records' : formatRecords(proposal.unsentRecords);
+
+export const isExpired = (proposal: Proposal, now: number) => Date.parse(proposal.expiresAt) <= now;
+
+export const unmetRules = (proposal: Proposal) => proposal.rules.filter(rule => !rule.isMet);
+
+/** The consent is for this proposal and this number of records. If the number changes, the box is empty again. */
+export const consentKey = (proposal: Proposal) => `${proposal.id} ${proposal.unsentRecords}`;
+
+interface RequestProps {
+  proposal: Proposal;
+  now: number;
+  forms: Forms;
+  onChange: ChangeForms;
+  disabled: boolean;
+}
+
+/** A reset that is still open: what it would delete, why the agent asks for it, and what the decision depends on. */
+export function ResetRequest({ proposal, now, forms, onChange, disabled }: RequestProps) {
   if (proposal.status === 'Executing') {
     return (
-      <>
+      <div className={styles.sheet}>
         <h3>{proposal.deviceLabel} is being reset</h3>
-        <p role="status">{proposal.decidedBy} approved the reset. This page updates by itself.</p>
-      </>
+        <p>{proposal.decidedBy} approved the reset. This page updates by itself.</p>
+      </div>
     );
   }
 
-  const timeLeft = Date.parse(proposal.expiresAt) - Date.now();
+  const hasExpired = isExpired(proposal, now);
+  const unmet = unmetRules(proposal);
   return (
     <>
-      <h3>The agent asks to reset {proposal.deviceLabel}</h3>
-      <p>
-        A reset restores the factory settings and permanently deletes{' '}
-        {proposal.unsentRecords === null
-          ? 'all records that were not uploaded yet.'
-          : <><strong className={styles.deleted}>{formatRecords(proposal.unsentRecords)}</strong> that were not uploaded yet.</>}
-      </p>
-      <dl className={styles.facts}>
-        <dt>Vehicle</dt><dd>{proposal.deviceLabel}</dd>
-        <dt>Tracker</dt><dd>{proposal.deviceSerial}</dd>
-        <dt>Agent’s reason</dt><dd><Text>{proposal.reason}</Text></dd>
-        <dt>Decide by</dt>
-        <dd>
-          {formatDateTime(proposal.expiresAt)},{' '}
-          {timeLeft > 0
-            ? <span className="nowrap">{formatDuration(timeLeft)} left</span>
-            : 'this time has passed, so the reset can no longer be approved'}
-        </dd>
-      </dl>
+      <div className={styles.sheet}>
+        <h3>The agent asks to reset {proposal.deviceLabel}</h3>
+        <p>
+          A reset restores the factory settings and permanently deletes{' '}
+          <strong className={styles.deleted}>{recordsToDelete(proposal)}</strong> that {proposal.unsentRecords === 1 ? 'was' : 'were'} not
+          uploaded yet.
+        </p>
+        <dl className={styles.facts}>
+          <dt>Tracker</dt><dd>{proposal.deviceLabel}, <span className="nowrap">{proposal.deviceSerial}</span></dd>
+          <dt>Agent’s reason</dt><dd><Text>{proposal.reason}</Text></dd>
+          <dt>Decide by</dt>
+          <dd>
+            {formatDateTime(proposal.expiresAt)},{' '}
+            {hasExpired
+              ? 'this time has passed'
+              : <span className="nowrap">{formatDuration(Date.parse(proposal.expiresAt) - now)} left</span>}
+          </dd>
+        </dl>
+        {hasExpired
+          ? <p>The reset can no longer be approved. Close the proposal, and the ticket is handed to you.</p>
+          : (
+            <>
+              <h4 id="reset-rules">Rules for a reset, with the tracker’s current values</h4>
+              <ul className={styles.rules} aria-labelledby="reset-rules">
+                {proposal.rules.map(rule => (
+                  <li key={rule.requirement}>
+                    <span><Text>{capitalize(rule.requirement)}</Text>: </span>
+                    <span className={rule.isMet ? undefined : styles.unmet}>
+                      {rule.isMet ? 'Met' : 'Not met'}, {rule.actual ?? 'not reported'}
+                    </span>
+                  </li>
+                ))}
+                <li>
+                  {forms.isRejectingReset || unmet.length > 0
+                    ? <span>The customer accepted losing {recordsToDelete(proposal)}: </span>
+                    : (
+                      <label className={styles.consent}>
+                        <input
+                          type="checkbox"
+                          checked={forms.consentFor === consentKey(proposal)}
+                          disabled={disabled}
+                          onChange={event => onChange({ consentFor: event.target.checked ? consentKey(proposal) : null })}
+                        />
+                        <span>The customer accepted losing {recordsToDelete(proposal)}</span>
+                      </label>
+                    )}
+                  <span>You confirm this</span>
+                </li>
+              </ul>
+              {unmet.length > 0 && (
+                <p>
+                  <strong>Approving will not reset the tracker</strong>, because not every rule is met any more. Reject the
+                  reset, and tell the agent what to do instead.
+                </p>
+              )}
+            </>
+          )}
+      </div>
+      {forms.isRejectingReset && !hasExpired && (
+        <div className={styles.below}>
+          <TextField
+            label="What should the agent do instead?"
+            value={forms.note}
+            onChange={note => onChange({ note })}
+            maxLength={NOTE_LENGTH}
+            disabled={disabled}
+            autoFocus
+            hint="Write an instruction, for example: “Ask the customer whether the trips were exported.” The agent reads this note, so it is sent to Google. The customer does not see it."
+          />
+        </div>
+      )}
     </>
   );
 }

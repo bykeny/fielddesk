@@ -62,13 +62,26 @@ what is going on, and on the right are the agent's steps. No column is empty.
 | New | What the agent will do, and that nothing is sent without a person. The error of a failed run | What happens next |
 | Processing | That the agent is working, and since when | The steps so far |
 | Question without sources | The question, and why it has no sources | What the agent did |
-| AwaitingApproval | What the reset deletes, why the agent asks for it, when the request expires | What the agent did |
-| Escalated | Why a person must take over. A rejected draft or a decided reset | What the agent did |
+| AwaitingApproval | What the reset deletes, why the agent asks for it, when the request expires, and each rule with the tracker's value | What the agent did |
+| Escalated | Why a person must take over, and the field for the reply. A rejected draft or a decided reset | What the agent did |
+
+## Decisions
+
+- The bar holds the buttons and one short note: what follows, or what is still missing. A ticket that needs nobody has no bar.
+- The main button is yellow. The reset button is red and grey until the consent is ticked. The consent is for one number
+  of records, so it is empty again when that number changes.
+- Rules for a reset are "Met" or "Not met" with the tracker's value. The consent is last, as "You confirm this".
+- While a draft is edited, its field takes the place of the sheet and the wires are hidden. They belong to the AI's text.
+- The result appears below the title, takes the focus and is read aloud. It describes the ticket as it was loaded after
+  the decision, never what was expected. As long as it could not be loaded, no further decision is possible.
+- A typed text is never lost. If its field is gone, because somebody else decided first, it stays below the result.
+- A refused step is explained in plain words. The original text is behind "Technical reason".
 
 ## Inbox
 
 A plain table with lines, not cards. A ticket that waits for a person has the yellow mark and a bold subject. On a
-phone each row becomes a short block between two lines.
+phone each row becomes a short block between two lines. The first filter is "Needs you": draft ready, reset to decide
+and handed over.
 
 ## Wording
 

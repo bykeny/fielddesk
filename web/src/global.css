@@ -24,6 +24,13 @@ html {
   scroll-padding-bottom: 110px;
 }
 
+@media (max-width: 480px) {
+  html {
+    /* The buttons and their note take up to three lines there. */
+    scroll-padding-bottom: 190px;
+  }
+}
+
 h1 {
   font-size: 26px;
   line-height: 1.2;
@@ -71,8 +78,22 @@ button:disabled {
   cursor: default;
 }
 
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
 button.main:not(:disabled) {
   background: var(--act);
+  font-weight: 600;
+}
+
+button.delete:not(:disabled) {
+  color: var(--sheet);
+  background: var(--delete);
+  border-color: var(--delete);
   font-weight: 600;
 }
 

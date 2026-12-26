@@ -11,6 +11,7 @@ export type Citation = Schemas['CitationDto'];
 export type AgentRun = Schemas['AgentRunDetails'];
 export type ToolCall = Schemas['ToolCall'];
 export type Proposal = Schemas['ProposalDto'];
+export type RuleResult = Schemas['ResetRuleResult'];
 
 /** An error with a message that can be shown to a person. The status is null if no answer arrived. */
 export class ApiError extends Error {
@@ -44,11 +45,15 @@ async function describeProblem(response: Response): Promise<string> {
   return fieldErrors || problem?.detail || `The server could not answer (error ${response.status}). Try again in a moment.`;
 }
 
-export function getTickets(status: TicketStatus | null, page: number): Promise<TicketList> {
+const post = <T>(path: string, body?: object): Promise<T> => request(path, {
+  method: 'POST',
+  ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+});
+
+/** No status means every status. */
+export function getTickets(statuses: TicketStatus[], page: number): Promise<TicketList> {
   const query = new URLSearchParams({ page: String(page) });
-  if (status) {
-    query.set('status', status);
-  }
+  statuses.forEach(status => query.append('status', status));
 
   return request(`/tickets?${query}`);
 }
@@ -59,4 +64,20 @@ export const getRun = (id: string): Promise<AgentRun> => request(`/agent-runs/${
 
 /** Answers when the run has finished, which can take minutes. The run also goes on if the connection is lost. */
 export const startRun = (ticketId: string): Promise<AgentRun> =>
-  request(`/tickets/${ticketId}/agent-runs`, { method: 'POST' });
+  post(`/tickets/${ticketId}/agent-runs`);
+
+/** Without a text, the draft is sent as the AI wrote it. */
+export const sendMessage = (messageId: string, body: string | null): Promise<TicketDetails> =>
+  post(`/messages/${messageId}/send`, body === null ? undefined : { body });
+
+export const rejectMessage = (messageId: string): Promise<TicketDetails> => post(`/messages/${messageId}/reject`);
+
+export const sendReply = (ticketId: string, body: string): Promise<TicketDetails> =>
+  post(`/tickets/${ticketId}/replies`, { body });
+
+/** Only after the person ticked that the customer accepted the data loss. */
+export const approveReset = (proposalId: string): Promise<AgentRun> =>
+  post(`/proposed-actions/${proposalId}/approve`, { customerAcceptedDataLoss: true });
+
+export const rejectReset = (proposalId: string, note: string): Promise<AgentRun> =>
+  post(`/proposed-actions/${proposalId}/reject`, { note });

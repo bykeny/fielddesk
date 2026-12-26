@@ -15,7 +15,14 @@
   font-weight: 600;
 }
 
-.reason {
-  display: block;
+.technical {
+  font-size: 14px;
+  line-height: 20px;
   color: var(--ground);
+}
+
+.technical summary {
+  width: fit-content;
+  padding: 2px 0;
+  cursor: pointer;
 }

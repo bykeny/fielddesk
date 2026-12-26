@@ -47,7 +47,7 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    status?: string;
+                    status?: string[];
                     page?: number;
                     pageSize?: number;
                 };
@@ -714,6 +714,7 @@ export interface components {
             deviceLabel: string;
             /** Format: int32 */
             unsentRecords: null | number;
+            rules: components["schemas"]["ResetRuleResult"][];
             decidedBy: null | string;
             /** Format: date-time */
             decidedAt: null | string;
@@ -724,6 +725,11 @@ export interface components {
         ProposedActionStatus: "Pending" | "Rejected" | "Expired" | "Executing" | "Succeeded" | "Failed" | "Unknown";
         RejectRequest: {
             note: string;
+        };
+        ResetRuleResult: {
+            requirement: string;
+            isMet: boolean;
+            actual: null | string;
         };
         SendMessageRequest: {
             body?: null | string;

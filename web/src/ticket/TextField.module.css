@@ -1,0 +1,33 @@
+.field label {
+  display: block;
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--ground);
+  margin-bottom: 8px;
+}
+
+.field textarea {
+  display: block;
+  width: 100%;
+  min-height: 150px;
+  max-height: 60vh;
+  /* Grows with the text where the browser can do that. */
+  field-sizing: content;
+  resize: vertical;
+  padding: 16px 20px 18px;
+  font: 400 17px/1.5 Barlow, sans-serif;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  border-radius: 0;
+}
+
+.field textarea:disabled {
+  color: var(--ground);
+  border-color: var(--ground);
+}
+
+.field :global(.note) {
+  margin-top: 8px;
+}

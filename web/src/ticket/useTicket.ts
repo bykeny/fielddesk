@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
-import { getRun, getTicket, startRun, type AgentRun, type TicketDetails } from '../api/client';
+import { useRef, useState } from 'react';
+import { getRun, getTicket, type AgentRun, type ApiError, type TicketDetails } from '../api/client';
+import { perform, type Decision, type Settled } from './decisions';
 
 export interface TicketView {
   ticket: TicketDetails;
@@ -11,8 +12,11 @@ export interface TicketView {
 const isChanging = ({ ticket, run }: TicketView) =>
   ticket.status === 'Processing' || run?.proposal?.status === 'Executing';
 
-/** Loads the ticket with its latest run. Both are one query, so the screen never mixes an old run with a new ticket. */
-export function useTicket(id: string, isStarting: boolean) {
+/**
+ * Loads the ticket with its latest run. Both are one query, so the screen never mixes an old run with a new ticket.
+ * As long as the state is older than decidedAt, it is loaded again and again. Only reading is repeated, never a decision.
+ */
+export function useTicket(id: string, isDeciding: boolean, decidedAt: number) {
   return useQuery({
     queryKey: ['ticket', id],
     queryFn: async (): Promise<TicketView> => {
@@ -20,35 +24,43 @@ export function useTicket(id: string, isStarting: boolean) {
       return { ticket, run: ticket.latestRunId ? await getRun(ticket.latestRunId) : null };
     },
     refetchInterval: query => {
-      if (query.state.data && isChanging(query.state.data)) {
+      if (query.state.data && (isChanging(query.state.data) || query.state.dataUpdatedAt < decidedAt)) {
         return 3000;
       }
 
-      return isStarting ? 1000 : false;
+      // A run or a reset has started, but its first change is not visible yet.
+      return isDeciding ? 1000 : false;
     },
   });
 }
 
-/** Pending until the run has finished and the ticket was loaded again, so an error is shown with the current state. */
-export function useStartRun(ticketId: string) {
+/**
+ * Sends one decision at a time. Pending until the ticket was loaded again, so a result is always shown with the state
+ * after it. A decision is never repeated automatically.
+ */
+export function useDecisions(ticketId: string) {
   const queryClient = useQueryClient();
-  // The button is only disabled after the next render. Until then, a double click would send a second request.
+  // A button is only disabled after the next render. Until then, a double click would send a second request.
   const isSending = useRef(false);
-  const { mutate, isPending, error } = useMutation({
-    mutationFn: () => startRun(ticketId),
-    onSettled: async () => {
+  const [settled, setSettled] = useState<Settled | null>(null);
+  const { mutate, isPending, variables } = useMutation({
+    mutationFn: perform,
+    onSettled: async (_, error, decision) => {
+      const at = Date.now();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['ticket', ticketId] }),
         queryClient.invalidateQueries({ queryKey: ['tickets'] }),
       ]);
       isSending.current = false;
+      setSettled({ decision, error: error as ApiError | null, at });
     },
   });
-  const start = () => {
+  const decide = (decision: Decision) => {
     if (!isSending.current) {
       isSending.current = true;
-      mutate();
+      setSettled(null);
+      mutate(decision);
     }
   };
-  return { start, isPending, error };
+  return { decide, pending: isPending ? variables : null, settled };
 }

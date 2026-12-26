@@ -1,27 +1,43 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ApiError, type Message, type TicketDetails } from '../api/client';
 import { capitalize, formatDateTime } from '../format';
 import { Notice } from '../Notice';
 import { StatusLabel } from '../StatusLabel';
+import { Text } from '../Text';
+import { useNow } from '../useNow';
+import { ActionBar } from './ActionBar';
 import { AgentSteps } from './AgentSteps';
+import { describeOutcome } from './decisions';
+import { emptyForms, findUnsentTexts, type ChangeForms, type Forms, type UnsentText } from './forms';
 import { ManualSection, sectionName } from './ManualSection';
-import { MessageRecord, messageTitle } from './MessageRecord';
-import { ResetRecord } from './ResetProposal';
+import { isQuestion, MessageRecord, messageTitle } from './MessageRecord';
+import { OutcomeNotice } from './OutcomeNotice';
+import { ResetRecord, ResetRequest } from './ResetProposal';
 import sheet from './Sheet.module.css';
 import { StateSheet } from './StateSheet';
 import { MarkedText, TermProvider } from './TermContext';
 import { findTerms, type Term } from './terms';
+import { TEXT_LENGTH, TextField } from './TextField';
 import styles from './TicketPage.module.css';
 import { deviceValues, Tracker } from './Tracker';
-import { useStartRun, useTicket, type TicketView } from './useTicket';
+import { useLeaveGuard } from './useLeaveGuard';
+import { useDecisions, useTicket, type TicketView } from './useTicket';
 import { Wires } from './Wires';
 
 export function TicketPage({ id }: { id: string }) {
-  const agent = useStartRun(id);
-  const { data: view, error, isPending, refetch } = useTicket(id, agent.isPending);
+  const { decide, pending, settled } = useDecisions(id);
+  const { data: view, dataUpdatedAt, error, isPending, refetch } = useTicket(id, pending !== null, settled?.at ?? 0);
+  const now = useNow();
+  const [forms, setForms] = useState<Forms>(emptyForms);
+  const change: ChangeForms = part => setForms(current => ({ ...current, ...part }));
+  const unsent = view ? findUnsentTexts(forms, view) : [];
+  useLeaveGuard(unsent.length > 0);
   const message = view ? currentMessage(view.ticket) : null;
-  const terms = useMemo(() => (view && message ? termsOf(view.ticket, message) : []), [view, message]);
+  const isEditing = message?.status === 'Draft' && forms.draft !== null;
+  // The wires belong to the AI's text, so they are hidden while a person changes it.
+  const terms = useMemo(
+    () => (view && message && !isEditing ? termsOf(view.ticket, message) : []), [view, message, isEditing]);
 
   if (isPending) {
     return <p className={styles.message} role="status">Loading the ticket</p>;
@@ -43,8 +59,10 @@ export function TicketPage({ id }: { id: string }) {
   }
 
   const { ticket } = view;
-  // If the connection was lost but the agent did start, the ticket itself already shows it.
-  const startError = agent.error && (ticket.status === 'New' || (agent.error as ApiError).status === 409) ? agent.error : null;
+  // Only a state that was loaded after the decision can say what really happened.
+  const isCurrent = !settled || dataUpdatedAt >= settled.at;
+  const outcome = settled && describeOutcome(settled, isCurrent ? view : null);
+  const form = <TicketForm view={view} message={message} now={now} forms={forms} onChange={change} disabled={pending !== null} />;
   return (
     <TermProvider terms={terms}>
       <title>{`${ticket.subject}, FieldDesk`}</title>
@@ -58,25 +76,94 @@ export function TicketPage({ id }: { id: string }) {
         <div className={styles.status}><StatusLabel status={ticket.status} /></div>
       </div>
 
-      {(error || (startError && !agent.isPending)) && (
+      {outcome && (
         <div className={styles.message}>
-          {startError
-            ? <Notice title="The agent could not start."><p>{startError.message}</p></Notice>
-            : <Notice title="The ticket could not be updated. You may see an old state."><p>{error?.message}</p></Notice>}
+          {/* The key moves the focus to the result again when the real state is known. */}
+          <OutcomeNotice key={String(isCurrent)} title={outcome.title} isProblem={outcome.isProblem}>
+            {outcome.text && <p>{outcome.text}</p>}
+            {!isCurrent && <button onClick={() => void refetch()}>Load now</button>}
+          </OutcomeNotice>
         </div>
       )}
+      {error && isCurrent && (
+        <div className={styles.message}>
+          <Notice title="The ticket could not be updated. You may see an old state."><p>{error.message}</p></Notice>
+        </div>
+      )}
+      {!pending && unsent.filter(text => !text.hasField).map(text => (
+        <LeftoverText
+          key={text.field}
+          unsent={text}
+          onDiscard={() => {
+            if (window.confirm('Discard this text? There is no other copy of it.')) {
+              change({ [text.field]: emptyForms[text.field] });
+            }
+          }}
+        />
+      ))}
 
       {message && message.citations.length > 0
-        ? <WiredBoard view={view} message={message} terms={terms} />
-        : <PlainBoard view={view} message={message} isStarting={agent.isPending} />}
+        ? <WiredBoard view={view} message={message} terms={terms} editor={isEditing ? form : null} />
+        : <PlainBoard view={view} message={message} isStarting={pending?.type === 'start'} form={form} isEditing={isEditing} />}
 
-      {ticket.status === 'New' && (
-        <div className={styles.actions}>
-          <button className="main" disabled={agent.isPending} onClick={agent.start}>Run the agent</button>
-          <span className="note" role="status">{agent.isPending ? 'Starting' : 'This can take a minute.'}</span>
-        </div>
-      )}
+      <ActionBar
+        view={view} message={message} now={now} forms={forms} onChange={change}
+        decide={decide} pending={pending} canDecide={isCurrent}
+      />
     </TermProvider>
+  );
+}
+
+interface FormProps {
+  view: TicketView;
+  message: Message | null;
+  now: number;
+  forms: Forms;
+  onChange: ChangeForms;
+  disabled: boolean;
+}
+
+/** What a person fills in before the decision. The buttons are in the bar at the bottom. */
+function TicketForm({ view: { ticket, run }, message, now, forms, onChange, disabled }: FormProps) {
+  if (ticket.status === 'AwaitingApproval') {
+    return run?.proposal
+      ? <ResetRequest proposal={run.proposal} now={now} forms={forms} onChange={onChange} disabled={disabled} />
+      : <p>The request could not be found. Load the page again.</p>;
+  }
+
+  if (ticket.status === 'Escalated') {
+    return (
+      <TextField
+        label="Your reply to the customer"
+        value={forms.reply}
+        onChange={reply => onChange({ reply })}
+        maxLength={TEXT_LENGTH}
+        disabled={disabled}
+      />
+    );
+  }
+
+  return message && (
+    <TextField
+      label={isQuestion(message) ? 'Edit the draft question' : 'Edit the draft reply'}
+      value={forms.draft ?? message.body}
+      onChange={draft => onChange({ draft })}
+      maxLength={TEXT_LENGTH}
+      disabled={disabled}
+      autoFocus
+      hint={message.citations.length > 0 && 'The connections to the sources belong to the AI’s text. They are hidden while you edit.'}
+    />
+  );
+}
+
+/** A text whose field is gone, because somebody else decided first. It stays here to be copied. */
+function LeftoverText({ unsent, onDiscard }: { unsent: UnsentText; onDiscard: () => void }) {
+  return (
+    <section className={styles.message}>
+      <h2>Your text, which was not sent</h2>
+      <p className={`${sheet.earlier} ${styles.leftover}`}><Text>{unsent.text}</Text></p>
+      <button className={styles.discard} onClick={onDiscard}>Discard this text</button>
+    </section>
   );
 }
 
@@ -115,7 +202,9 @@ function Problem({ ticket }: { ticket: TicketDetails }) {
 }
 
 /** A message with sources: problem, draft and manual, joined by wires. */
-function WiredBoard({ view: { ticket, run }, message, terms }: { view: TicketView; message: Message; terms: Term[] }) {
+function WiredBoard({ view: { ticket, run }, message, terms, editor }: {
+  view: TicketView; message: Message; terms: Term[]; editor: ReactNode;
+}) {
   const missing = terms.filter(term => term.places.length === 0);
   const placeNames = {
     ticket: 'Customer’s message',
@@ -127,11 +216,15 @@ function WiredBoard({ view: { ticket, run }, message, terms }: { view: TicketVie
       <Problem ticket={ticket} />
       <div className={styles.middle}>
         <div className={styles.sheetArea}>
-          <h2>{messageTitle(message)}</h2>
-          <div className={sheet.sheet} data-part="sheet">
-            <p className={sheet.letter}><MarkedText>{message.body}</MarkedText></p>
-          </div>
-          <Wires placeNames={placeNames} sectionCount={message.citations.length} />
+          {editor ?? (
+            <>
+              <h2>{messageTitle(message)}</h2>
+              <div className={sheet.sheet} data-part="sheet">
+                <p className={sheet.letter}><MarkedText>{message.body}</MarkedText></p>
+              </div>
+              <Wires placeNames={placeNames} sectionCount={message.citations.length} />
+            </>
+          )}
           <div className={sheet.below}>
             {missing.length > 0 && <p>Not found in the sources: <Listed>{missing.map(term => term.text)}</Listed></p>}
             {terms.length > missing.length && (
@@ -156,7 +249,9 @@ function Listed({ children }: { children: string[] }): ReactNode {
 }
 
 /** Every other state. The columns are the same, so nothing jumps when the status changes. */
-function PlainBoard({ view, message, isStarting }: { view: TicketView; message: Message | null; isStarting: boolean }) {
+function PlainBoard({ view, message, isStarting, form, isEditing }: {
+  view: TicketView; message: Message | null; isStarting: boolean; form: ReactNode; isEditing: boolean;
+}) {
   const { ticket, run } = view;
   // A new ticket has nothing to look back on, except the steps of a failed run.
   const showsPlan = ticket.status === 'New' && (!run || run.steps === 0);
@@ -165,7 +260,7 @@ function PlainBoard({ view, message, isStarting }: { view: TicketView; message: 
       <Problem ticket={ticket} />
       <div className={styles.middle}>
         <div className={styles.sheetArea}>
-          <StateSheet view={view} message={message} isStarting={isStarting} />
+          <StateSheet view={view} message={message} isStarting={isStarting} form={form} isEditing={isEditing} />
         </div>
       </div>
       <div className={`${styles.side} ${styles.steps}`}>

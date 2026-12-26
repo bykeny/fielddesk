@@ -1,4 +1,5 @@
 import type { AgentRun, ToolCall } from '../api/client';
+import { explainRefusal } from './refusals';
 import styles from './AgentSteps.module.css';
 
 /** Plain words for a tool call: what was done, and what was tried if the call was refused. */
@@ -13,7 +14,7 @@ function describe(call: ToolCall): [done: string, tried: string] {
     case 'AskCustomer': return ['Wrote a question to the customer', 'Tried to save a question to the customer'];
     case 'ResetDevice': return ['Asked for permission to reset the tracker', 'Tried to ask for a reset of the tracker'];
     case 'Escalate': return ['Handed the ticket to a person', 'Tried to hand the ticket to a person'];
-    default: return [`Used “${call.name}”`, `Tried to use “${call.name}”`];
+    default: return ['Took an unknown step', 'Tried an unknown step'];
   }
 }
 
@@ -30,8 +31,11 @@ export function AgentSteps({ run, hasDevice }: { run: AgentRun; hasDevice: boole
             ? <li key={i}>{done}</li>
             : (
               <li key={i}>
-                {tried}. <strong>Refused.</strong>
-                <span className={styles.reason}>{call.error.replace(/^Refused[.,]\s*/, '')}</span>
+                {tried}. <strong>Refused.</strong> {explainRefusal(call, hasDevice)}
+                <details className={styles.technical}>
+                  <summary>Technical reason</summary>
+                  <p>{call.error}</p>
+                </details>
               </li>
             );
         })}

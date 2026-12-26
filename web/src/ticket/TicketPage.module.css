@@ -25,6 +25,15 @@
   margin-left: auto;
 }
 
+.leftover {
+  max-width: 720px;
+  overflow-wrap: anywhere;
+}
+
+.discard {
+  margin-top: 10px;
+}
+
 /* The text columns, with room for the wires between them. */
 .board {
   position: relative;

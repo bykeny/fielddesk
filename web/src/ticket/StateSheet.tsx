@@ -1,14 +1,24 @@
+import type { ReactNode } from 'react';
 import type { Message } from '../api/client';
 import { formatDateTime } from '../format';
 import { Notice } from '../Notice';
 import { isQuestion, MessageRecord, messageTitle, RejectedDraft } from './MessageRecord';
-import { ResetRecord, ResetRequest } from './ResetProposal';
+import { ResetRecord } from './ResetProposal';
 import { Text } from '../Text';
 import styles from './Sheet.module.css';
 import type { TicketView } from './useTicket';
 
+interface Props {
+  view: TicketView;
+  message: Message | null;
+  isStarting: boolean;
+  /** What a person fills in: the reset decision, the reply to an escalated ticket, or the edited question. */
+  form: ReactNode;
+  isEditing: boolean;
+}
+
 /** The middle column of a ticket without wires. It always says what is going on. */
-export function StateSheet({ view, message, isStarting }: { view: TicketView; message: Message | null; isStarting: boolean }) {
+export function StateSheet({ view, message, isStarting, form, isEditing }: Props) {
   const { ticket, run } = view;
   const proposal = run?.proposal ?? null;
   const rejected = ticket.messages.filter(m => m.status === 'Rejected');
@@ -51,10 +61,8 @@ export function StateSheet({ view, message, isStarting }: { view: TicketView; me
     case 'AwaitingApproval':
       return (
         <>
-          <h2>Reset to decide</h2>
-          <div className={styles.sheet}>
-            {proposal ? <ResetRequest proposal={proposal} /> : <p>The request could not be found. Load the page again.</p>}
-          </div>
+          <h2>{proposal?.status === 'Executing' ? 'Reset' : 'Reset to decide'}</h2>
+          {form}
         </>
       );
 
@@ -68,6 +76,7 @@ export function StateSheet({ view, message, isStarting }: { view: TicketView; me
               : rejected.map(m => <p key={m.id}>{m.decidedBy} rejected the AI’s draft. The customer has no answer yet.</p>)}
             {run?.error && <p className="note">Error: {run.error}</p>}
           </div>
+          <div className={styles.form}>{form}</div>
           <div className={styles.below}>
             {proposal && <ResetRecord proposal={proposal} />}
             {rejected.map(m => <RejectedDraft key={m.id} message={m} />)}
@@ -79,10 +88,14 @@ export function StateSheet({ view, message, isStarting }: { view: TicketView; me
       // DraftReady, AwaitingCustomer or Resolved, with a message that cites nothing.
       return message && (
         <>
-          <h2>{messageTitle(message)}</h2>
-          <div className={styles.sheet}>
-            <p className={styles.letter}><Text>{message.body}</Text></p>
-          </div>
+          {isEditing ? form : (
+            <>
+              <h2>{messageTitle(message)}</h2>
+              <div className={styles.sheet}>
+                <p className={styles.letter}><Text>{message.body}</Text></p>
+              </div>
+            </>
+          )}
           <div className={styles.below}>
             <MessageRecord message={message} />
             {isQuestion(message) && <p className="note">A question has no sources, because it only asks for something the agent needs to know.</p>}

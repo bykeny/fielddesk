@@ -13,5 +13,6 @@ export const statusNames: Record<TicketStatus, string> = {
 
 export const allStatuses = Object.keys(statusNames) as TicketStatus[];
 
-export const waitsForPerson = (status: TicketStatus) =>
-  status === 'DraftReady' || status === 'AwaitingApproval' || status === 'Escalated';
+export const statusesForPerson: TicketStatus[] = ['DraftReady', 'AwaitingApproval', 'Escalated'];
+
+export const waitsForPerson = (status: TicketStatus) => statusesForPerson.includes(status);
