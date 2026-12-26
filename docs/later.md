@@ -24,6 +24,13 @@ Ideas and known issues that are outside the current milestone.
 - A ticket without a device that names a variant with a space, such as "TrackPro X2 Pro", is treated as a TrackPro X2.
   Variants with a hyphen are not. Any normal word can follow the name, so this needs a list of known variants.
 
+## Resets
+
+- If the database answer is lost while a decision is saved, the request fails and the ticket waits for the next API start,
+  which escalates it. A check while the API is running would find it sooner.
+- An expired proposal is only escalated when somebody tries to decide on it, or at the next API start.
+- Restoring the devices also deletes the idempotency keys of the simulated gateway, because they are in the same column.
+
 ## Manuals
 
 - Removing a manual from `manuals.json` leaves its rows in the database. Renaming its `file` fails, because the old

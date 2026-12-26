@@ -11,6 +11,7 @@ Portfolio project, so I must be able to explain every line in an interview.
 - All tests (Docker must be running): `dotnet test`
 - One test class: `dotnet test --filter FullyQualifiedName~ClassName`
 - Migrate and seed: `dotnet run --project src/FieldDesk.Api -- seed`
+- Restore the demo devices, for example after approving a reset: `dotnet run --project src/FieldDesk.Api -- seed --reset-devices`
 - Retrieval eval (needs a seeded database): `dotnet run --project src/FieldDesk.Api -- eval --suite retrieval --out out/results.json`
 - Gate: `python evals/eval_gate.py --suite retrieval --cases evals/cases.json --results out/results.json --thresholds evals/thresholds.json --baseline evals/baseline.json`
 - Agent eval (calls Gemini, **only the user runs it**): `dotnet run --project src/FieldDesk.Api -- eval --suite smoke --out out/results.json`,
@@ -25,7 +26,13 @@ Portfolio project, so I must be able to explain every line in an interview.
 - The agent uses Microsoft.Extensions.AI with a hand-written loop. No Semantic Kernel or Agent Framework.
 - Chat history is stored as `json`, not `jsonb`, because key order matters when it is loaded.
 
+- A proposal is saved as `Executing` before the gateway is called, and never becomes `Pending` again. Only the save after a
+  reset is retried, never the reset.
+- Once a human has decided on a proposal, a failure escalates the ticket. It never goes back to `New`.
+
 ## Gotchas
+- Approving a reset changes the demo device. Restore it before the agent eval, or the E-512 case fails.
+- A paused run keeps the prompt it started with, because the system prompt is part of its saved history.
 - `evals/cases.json` is both the demo inbox and the labelled test set. Only `id`, `input` and `smoke`
   may be loaded. Never store, return or log `expected`, or the agent could see the answers.
 - PostgreSQL full-text search splits "E-204" into pieces. Error codes use the `error_codes` array.
