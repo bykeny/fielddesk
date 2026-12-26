@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FieldDesk.Api.Data;
+using FieldDesk.Api.Features.Devices;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -13,7 +14,7 @@ namespace FieldDesk.Tests;
 
 /// <summary>Runs the real API in memory against the given database. With a chat client, the agent can run too.</summary>
 public sealed class ApiFactory(string connectionString, string environment = "Development", IChatClient? chat = null,
-    IInterceptor? interceptor = null)
+    IInterceptor? interceptor = null, IDeviceGateway? gateway = null)
     : WebApplicationFactory<Program>
 {
     /// <summary>Reads responses the way the API writes them, with enums as text.</summary>
@@ -32,6 +33,11 @@ public sealed class ApiFactory(string connectionString, string environment = "De
         {
             builder.ConfigureTestServices(services => services
                 .ConfigureDbContext<FieldDeskDbContext>(options => options.AddInterceptors(interceptor)));
+        }
+
+        if (gateway is not null)
+        {
+            builder.ConfigureTestServices(services => services.AddSingleton(gateway));
         }
 
         if (chat is not null)

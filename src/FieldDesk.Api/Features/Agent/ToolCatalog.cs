@@ -55,9 +55,12 @@ public static class ToolCatalog
         .. WithModel
     ];
 
+    private static readonly AITool[] WithDeviceButNoReset = [.. WithDevice.Where(t => t.Name != ResetDevice)];
+
     /// <summary>The manual needs a device model. The status and a reset need the device itself.</summary>
-    public static IList<AITool> For(bool hasDevice, bool hasModel) =>
-        hasDevice ? WithDevice : hasModel ? WithModel : WithoutModel;
+    /// <param name="canReset">False once a human has decided, because a run has at most one proposal.</param>
+    public static IList<AITool> For(bool hasDevice, bool hasModel, bool canReset = true) =>
+        hasDevice ? canReset ? WithDevice : WithDeviceButNoReset : hasModel ? WithModel : WithoutModel;
 
     /// <summary>These end the run. ResetDevice only pauses it.</summary>
     public static bool IsFinal(string name) => name is SubmitDraft or AskCustomer or Escalate;

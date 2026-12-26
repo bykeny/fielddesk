@@ -18,10 +18,15 @@ public static class ResetRules
     };
 
     /// <summary>The part of devices.simulated_status that the rules need.</summary>
-    private sealed record DeviceState(string? Mode, string? Network, string? PowerSource, int? FailedSyncs);
+    private sealed record DeviceState(string? Mode, string? Network, string? PowerSource, int? FailedSyncs, int? UnsentRecords);
 
     public static bool AreMetBy(Device device) =>
         device.LastErrorCode == "E-512"
-        && JsonSerializer.Deserialize<DeviceState>(device.SimulatedStatus, JsonOptions)
-            is { Mode: "active", Network: "connected", PowerSource: "main", FailedSyncs: >= 2 };
+        && GetState(device) is { Mode: "active", Network: "connected", PowerSource: "main", FailedSyncs: >= 2 };
+
+    /// <summary>What a reset would delete. Null if the device did not report it.</summary>
+    public static int? GetUnsentRecords(Device device) => GetState(device).UnsentRecords;
+
+    private static DeviceState GetState(Device device) =>
+        JsonSerializer.Deserialize<DeviceState>(device.SimulatedStatus, JsonOptions)!;
 }

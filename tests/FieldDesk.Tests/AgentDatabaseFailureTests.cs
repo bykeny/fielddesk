@@ -120,7 +120,7 @@ public class AgentDatabaseFailureTests(PostgresFixture postgres)
     }
 
     /// <summary>Refuses the next connections, like a database that is restarting.</summary>
-    private sealed class OutageInterceptor : DbConnectionInterceptor
+    internal sealed class OutageInterceptor : DbConnectionInterceptor
     {
         public int Remaining { get; set; }
         public int Count { get; private set; }

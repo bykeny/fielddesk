@@ -11,18 +11,19 @@ using Npgsql;
 namespace FieldDesk.Api.Features.Agent;
 
 /// <param name="DevicesAsOf">The time at which the device data was true. Null means now.</param>
-public record AgentSettings(string Model, DateTimeOffset? DevicesAsOf);
+/// <param name="SupportAgentName">Who decides on proposals. There is no login yet.</param>
+public record AgentSettings(string Model, DateTimeOffset? DevicesAsOf, string SupportAgentName);
 
 /// <summary>Runs the agent on one ticket: call the model, run its tools, save, repeat.</summary>
 public class AgentRunner(
     FieldDeskDbContext db, AgentTools tools, AgentSettings settings, ILogger<AgentRunner> logger)
 {
     public const int MaxSteps = 8;
-    private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(5);
 
-    // Together 7 seconds, which outlasts a short database restart. After that, startup recovery frees the ticket.
-    private static readonly TimeSpan[] FailRetryDelays =
-        [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)];
+    /// <summary>Counted from the step of the proposal, which can be the last one of the normal limit.</summary>
+    public const int MaxStepsAfterDecision = 4;
+
+    private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(5);
 
     private const string Reminder =
         "Your last reply did not call a tool, so nobody received it. Call one of the tools now.";
@@ -38,13 +39,15 @@ public class AgentRunner(
     /// Returns the finished, paused or failed run, or null if the ticket is not New. It takes no cancellation token,
     /// because a run must not stop when the HTTP client disconnects.
     /// </summary>
-    public async Task<AgentRun?> RunAsync(Guid ticketId, IChatClient chat)
-    {
-        if (await StartAsync(ticketId) is not { } runId)
-        {
-            return null;
-        }
+    public async Task<AgentRun?> RunAsync(Guid ticketId, IChatClient chat) =>
+        await StartAsync(ticketId) is { } runId ? await ContinueAsync(runId, chat) : null;
 
+    /// <summary>
+    /// Works on a run that is Running until it finishes, pauses or fails. The run is new, or a human has just decided on
+    /// its proposal. Each time gets its own time limit.
+    /// </summary>
+    public async Task<AgentRun> ContinueAsync(Guid runId, IChatClient chat)
+    {
         using var timeLimit = new CancellationTokenSource(TimeLimit);
         try
         {
@@ -54,7 +57,7 @@ public class AgentRunner(
         catch (Exception exception)
         {
             logger.LogError(exception, "Agent run {RunId} stopped with an error", runId);
-            await FailWithRetriesAsync(runId, ticketId, timeLimit.IsCancellationRequested
+            await FailWithRetriesAsync(runId, timeLimit.IsCancellationRequested
                 ? $"The run took longer than {TimeLimit.TotalMinutes} minutes."
                 : GeminiClient.DescribeFailure(exception) ?? "Unexpected error. See the log.");
         }
@@ -98,19 +101,15 @@ public class AgentRunner(
             .Include(r => r.Ticket).ThenInclude(t => t.Device)
             .Include(r => r.Ticket).ThenInclude(t => t.DeviceModel)
             .SingleAsync(r => r.Id == runId, cancellationToken);
-        var ticket = run.Ticket;
-        var body = await GetCustomerTextAsync(ticket.Id, cancellationToken);
-        if (ticket.DeviceModel is null)
+        // Null for a new run. Otherwise the history already has the first messages and the result of the decision.
+        var decision = await GetProposalStatusAsync(runId, cancellationToken);
+        if (decision is null)
         {
-            ticket.DeviceModel = FindMentionedModel(
-                $"{ticket.Subject}\n{body}", await db.DeviceModels.ToListAsync(cancellationToken));
-            ticket.DeviceModelId = ticket.DeviceModel?.Id;
+            await PrepareAsync(run, cancellationToken);
         }
 
-        var options = CreateOptions(ticket);
-        run.ChatHistory = ChatHistory.ToJson(await CreateFirstMessagesAsync(ticket, body, cancellationToken));
-        await db.SaveChangesAsync(cancellationToken);
-
+        var options = CreateOptions(run.Ticket, canReset: decision is null);
+        var stepLimit = decision is null ? MaxSteps : run.StepCount + MaxStepsAfterDecision;
         while (run.Status == AgentRunStatus.Running)
         {
             // Always from the database, so every step proves that a paused run can continue.
@@ -122,10 +121,12 @@ public class AgentRunner(
             run.InputTokens += (int)(response.Usage?.InputTokenCount ?? 0);
             // Gemini counts thinking separately, but it is billed as output.
             run.OutputTokens += (int)((response.Usage?.OutputTokenCount ?? 0) + (response.Usage?.ReasoningTokenCount ?? 0));
-            await HandleResponseAsync(run, history, response, cancellationToken);
-            if (run.Status == AgentRunStatus.Running && run.StepCount == MaxSteps)
+            await HandleResponseAsync(run, history, response, options.Tools!, decision, cancellationToken);
+            if (run.Status == AgentRunStatus.Running && run.StepCount >= stepLimit)
             {
-                AgentTools.EscalateRun(run, $"The agent did not finish within {MaxSteps} steps.");
+                GiveUp(run, decision, decision is null
+                    ? $"The agent did not finish within {MaxSteps} steps."
+                    : $"The agent did not finish within {MaxStepsAfterDecision} steps after the decision.");
             }
 
             // One SaveChanges is one transaction: history, counters, and everything the tools changed.
@@ -134,9 +135,37 @@ public class AgentRunner(
         }
     }
 
+    /// <summary>Finds the device model if the ticket has none, and saves the first messages.</summary>
+    private async Task PrepareAsync(AgentRun run, CancellationToken cancellationToken)
+    {
+        var ticket = run.Ticket;
+        var body = await GetCustomerTextAsync(ticket.Id, cancellationToken);
+        if (ticket.DeviceModel is null)
+        {
+            ticket.DeviceModel = FindMentionedModel(
+                $"{ticket.Subject}\n{body}", await db.DeviceModels.ToListAsync(cancellationToken));
+            ticket.DeviceModelId = ticket.DeviceModel?.Id;
+        }
+
+        run.ChatHistory = ChatHistory.ToJson(await CreateFirstMessagesAsync(ticket, body, cancellationToken));
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private Task<ProposedActionStatus?> GetProposalStatusAsync(Guid runId, CancellationToken cancellationToken = default) =>
+        db.ProposedActions.Where(a => a.AgentRunId == runId)
+            .Select(a => (ProposedActionStatus?)a.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    /// <summary>After a decision, the human who takes over must also know whether the device was reset.</summary>
+    private static void GiveUp(AgentRun run, ProposedActionStatus? decision, string reason) =>
+        AgentTools.EscalateRun(run, decision is null
+            ? reason
+            : $"{reason} {ResetEscalation.DescribeReset(decision.Value)}");
+
     /// <summary>Adds the response to the history, followed by the tool results or a reminder.</summary>
     private async Task HandleResponseAsync(
-        AgentRun run, List<ChatMessage> history, ChatResponse response, CancellationToken cancellationToken)
+        AgentRun run, List<ChatMessage> history, ChatResponse response, IList<AITool> offered,
+        ProposedActionStatus? decision, CancellationToken cancellationToken)
     {
         var contents = response.Messages.SelectMany(m => m.Contents).Select(WithCallId).ToList();
         var calls = contents.OfType<FunctionCallContent>().ToList();
@@ -147,7 +176,7 @@ public class AgentRunner(
 
         if (calls.Count > 0)
         {
-            var results = await tools.RunAsync(run, history, calls, cancellationToken);
+            var results = await tools.RunAsync(run, history, calls, offered, cancellationToken);
             history.Add(answer!);
             history.Add(results);
             return;
@@ -161,7 +190,7 @@ public class AgentRunner(
 
         if (wasReminded)
         {
-            AgentTools.EscalateRun(run, "The agent replied twice without choosing a tool.");
+            GiveUp(run, decision, "The agent replied twice without choosing a tool.");
         }
         else
         {
@@ -219,9 +248,9 @@ public class AgentRunner(
         return [new ChatMessage(ChatRole.System, AgentPrompt.Text), message];
     }
 
-    private static ChatOptions CreateOptions(Ticket ticket) => new()
+    private static ChatOptions CreateOptions(Ticket ticket, bool canReset) => new()
     {
-        Tools = ToolCatalog.For(ticket.DeviceId is not null, ticket.DeviceModelId is not null),
+        Tools = ToolCatalog.For(ticket.DeviceId is not null, ticket.DeviceModelId is not null, canReset),
         ToolMode = ChatToolMode.RequireAny,
         // The default of Flash-Lite is minimal, which can end a task with several tool calls too early.
         Reasoning = new ReasoningOptions { Effort = ReasoningEffort.Medium },
@@ -230,28 +259,16 @@ public class AgentRunner(
     };
 
     /// <summary>The database itself can be the reason for the failure, so give it a moment to come back.</summary>
-    private async Task FailWithRetriesAsync(Guid runId, Guid ticketId, string error)
+    private async Task FailWithRetriesAsync(Guid runId, string error)
     {
-        for (var attempt = 0; ; attempt++)
+        try
         {
-            try
-            {
-                await FailAsync(runId, ticketId, error);
-                return;
-            }
-            // EF Core can wrap connection errors in another exception.
-            catch (Exception exception) when (exception is NpgsqlException or { InnerException: NpgsqlException })
-            {
-                if (attempt == FailRetryDelays.Length)
-                {
-                    logger.LogCritical(
-                        exception, "Could not mark run {RunId} as Failed. Restart the API to free ticket {TicketId}",
-                        runId, ticketId);
-                    throw;
-                }
-
-                await Task.Delay(FailRetryDelays[attempt]);
-            }
+            await DatabaseRetry.RunAsync(() => FailAsync(runId, error));
+        }
+        catch (Exception exception) when (DatabaseRetry.IsDatabaseError(exception))
+        {
+            logger.LogCritical(exception, "Could not mark run {RunId} as failed. Restart the API to free its ticket", runId);
+            throw;
         }
     }
 
@@ -259,21 +276,31 @@ public class AgentRunner(
     /// Changes nothing if the run is no longer Running. That happens when its last save was committed, but the answer
     /// from the database was lost.
     /// </summary>
-    private async Task FailAsync(Guid runId, Guid ticketId, string error)
+    private async Task FailAsync(Guid runId, string error)
     {
         // Drops the unsaved changes of the step that failed.
         db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var changed = await db.AgentRuns
-            .Where(r => r.Id == runId && r.Status == AgentRunStatus.Running)
-            .ExecuteUpdateAsync(s => s
+        var running = db.AgentRuns.Where(r => r.Id == runId && r.Status == AgentRunStatus.Running);
+        if (!await running.AnyAsync())
+        {
+            return;
+        }
+
+        if (await GetProposalStatusAsync(runId) is { } decision)
+        {
+            // Never New: a new run could propose the same reset again.
+            await ResetEscalation.EscalateRunAsync(
+                db, runId, $"The agent failed after the decision. {ResetEscalation.DescribeReset(decision)}", error);
+        }
+        else
+        {
+            await db.Tickets.Where(t => running.Any(r => r.TicketId == t.Id))
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TicketStatus.New));
+            await running.ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Status, AgentRunStatus.Failed)
                 .SetProperty(r => r.Error, error)
                 .SetProperty(r => r.FinishedAt, DateTimeOffset.UtcNow));
-        if (changed > 0)
-        {
-            await db.Tickets.Where(t => t.Id == ticketId)
-                .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TicketStatus.New));
         }
 
         await transaction.CommitAsync();

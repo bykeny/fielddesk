@@ -16,7 +16,8 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
     private const string SourceKeysProperty = "source_keys";
     private static readonly TimeSpan ProposalLifetime = TimeSpan.FromHours(24);
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    /// <summary>For everything that the model reads as a tool result.</summary>
+    public static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
@@ -41,8 +42,10 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
     /// The messages that the model had when it made these calls. Results of other calls in the same response do not
     /// count, because the model has not read them yet.
     /// </param>
+    /// <param name="offered">The tools in the request. The model can also ask for others, which are refused.</param>
     public async Task<ChatMessage> RunAsync(
-        AgentRun run, List<ChatMessage> seen, List<FunctionCallContent> calls, CancellationToken cancellationToken)
+        AgentRun run, List<ChatMessage> seen, List<FunctionCallContent> calls, IList<AITool> offered,
+        CancellationToken cancellationToken)
     {
         var message = new ChatMessage(ChatRole.Tool, new List<AIContent>());
         var asksForReset = calls.Any(c => c.Name == ToolCatalog.ResetDevice);
@@ -51,8 +54,7 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
             object result;
             try
             {
-                if (ToolCatalog.For(run.Ticket.DeviceId is not null, run.Ticket.DeviceModelId is not null)
-                    .All(t => t.Name != call.Name))
+                if (offered.All(t => t.Name != call.Name))
                 {
                     throw new ToolException($"The tool '{call.Name}' is not available for this ticket.");
                 }
@@ -172,7 +174,7 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
         run.Status = AgentRunStatus.AwaitingApproval;
         run.Outcome = AgentOutcome.ProposeAction;
         run.Ticket.Status = TicketStatus.AwaitingApproval;
-        return new { Status = "waiting_for_approval" };
+        return new { Status = ChatHistory.WaitingForApproval };
     }
 
     private async Task<List<MessageCitation>> GetCitationsAsync(

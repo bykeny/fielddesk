@@ -19,6 +19,7 @@ builder.Services.AddScoped<HybridSearch>();
 builder.Services.AddScoped<RetrievalEval>();
 builder.Services.AddScoped<AgentTools>();
 builder.Services.AddScoped<AgentRunner>();
+builder.Services.AddScoped<ProposalDecisions>();
 builder.Services.AddSingleton<AgentEval>();
 builder.Services.AddSingleton<IDeviceGateway, SimulatedDeviceGateway>();
 builder.Services.AddSingleton(EmbeddingsCommand.GetOptions);
@@ -35,7 +36,9 @@ builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(ser
 });
 var agentSettings = new AgentSettings(
     builder.Configuration["Agent:Model"] ?? throw new InvalidOperationException("Setting 'Agent:Model' is missing."),
-    builder.Configuration.GetValue<DateTimeOffset?>("Devices:AsOf"));
+    builder.Configuration.GetValue<DateTimeOffset?>("Devices:AsOf"),
+    builder.Configuration["SupportAgent:Name"]
+        ?? throw new InvalidOperationException("Setting 'SupportAgent:Name' is missing."));
 builder.Services.AddSingleton(agentSettings);
 if (gemini is not null)
 {
