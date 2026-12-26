@@ -24,6 +24,8 @@ Ideas and known issues that are outside the current milestone.
   and a network connection.
 - A ticket without a device that names a variant with a space, such as "TrackPro X2 Pro", is treated as a TrackPro X2.
   Variants with a hyphen are not. Any normal word can follow the name, so this needs a list of known variants.
+- After a rejection whose note asks the customer to do something the manual doesn't explain, such as exporting trips, the
+  agent escalates instead of passing the request on. This is safe, but more cautious than intended.
 
 ## Resets
 
