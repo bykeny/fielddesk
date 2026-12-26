@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using FieldDesk.Api.Data;
 using FieldDesk.Api.Features.Tickets;
 
@@ -24,5 +25,26 @@ public record AgentRunDetails(
 /// <summary>One call that the model made. The error is set when the call was refused.</summary>
 public record ToolCall(string Name, IDictionary<string, object?>? Arguments, string? Error);
 
+/// <param name="UnsentRecords">What the device holds now, so 0 after a reset. The result says how many were deleted.</param>
 public record ProposalDto(
-    Guid Id, string ToolName, string Reason, ProposedActionStatus Status, DateTimeOffset ExpiresAt);
+    Guid Id,
+    string ToolName,
+    string Reason,
+    ProposedActionStatus Status,
+    DateTimeOffset ExpiresAt,
+    string DeviceSerial,
+    string DeviceLabel,
+    int? UnsentRecords,
+    string? DecidedBy,
+    DateTimeOffset? DecidedAt,
+    string? DecisionNote,
+    string? Result);
+
+/// <param name="CustomerAcceptedDataLoss">Code cannot check the consent, so the human confirms it here.</param>
+public record ApproveRequest(
+    [AllowedValues(true, ErrorMessage = "Confirm that the customer accepted the loss of all unsent records.")]
+    bool CustomerAcceptedDataLoss,
+    [MaxLength(1000), NoNulCharacters] string? Note = null);
+
+/// <param name="Note">The agent reads it, so it is sent to Google.</param>
+public record RejectRequest([Required, MaxLength(1000), NoNulCharacters] string Note);

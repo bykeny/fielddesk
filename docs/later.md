@@ -15,6 +15,7 @@ Ideas and known issues that are outside the current milestone.
   0.95 / `min_n` 15.
 - Starting the API during an agent eval marks the eval's active run as `Failed`, because startup recovery assumes that
   nothing else runs the agent.
+- The eval traces have no timings or retry counts, so a slow case can't be explained.
 - Killing the agent eval (not Ctrl+C, which is handled) leaves one ticket in the inbox.
 
 ## Agent
@@ -23,6 +24,17 @@ Ideas and known issues that are outside the current milestone.
   and a network connection.
 - A ticket without a device that names a variant with a space, such as "TrackPro X2 Pro", is treated as a TrackPro X2.
   Variants with a hyphen are not. Any normal word can follow the name, so this needs a list of known variants.
+- After a rejection whose note asks the customer to do something the manual doesn't explain, such as exporting trips, the
+  agent escalates instead of passing the request on. This is safe, but more cautious than intended.
+
+## Resets
+
+- If the database answer is lost while a decision is saved, the request fails and the ticket waits for the next API start,
+  which escalates it. A check while the API is running would find it sooner.
+- An expired proposal is only escalated when somebody tries to decide on it, or at the next API start.
+- After a reset with an unknown result, approvals for the same device are blocked for 25 hours. Let a human record that
+  the device was checked, which ends the block early.
+- Restoring the devices also deletes the idempotency keys of the simulated gateway, because they are in the same column.
 
 ## Manuals
 

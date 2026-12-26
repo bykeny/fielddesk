@@ -9,8 +9,8 @@ using Pgvector;
 namespace FieldDesk.Api.Features.Seeding;
 
 /// <summary>
-/// Applies migrations and inserts the seed rows that are missing. Existing rows are never changed, with one exception:
-/// a manual whose content hash changed gets new chunks.
+/// Applies migrations and inserts the seed rows that are missing. Existing rows are never changed, with two exceptions:
+/// a manual whose content hash changed gets new chunks, and devices are restored if the caller asks for it.
 /// </summary>
 public class DatabaseSeeder(
     FieldDeskDbContext db,
@@ -18,8 +18,10 @@ public class DatabaseSeeder(
     EmbeddingOptions embeddingOptions,
     ILogger<DatabaseSeeder> logger)
 {
+    /// <param name="resetDevices">Also sets existing devices back to the values in the devices file.</param>
     public async Task SeedAsync(
-        string devicesPath, string casesPath, string manualsPath, CancellationToken cancellationToken = default)
+        string devicesPath, string casesPath, string manualsPath, bool resetDevices = false,
+        CancellationToken cancellationToken = default)
     {
         var data = await SeedData.LoadAsync(devicesPath, casesPath, cancellationToken);
         var manuals = await LoadManualsAsync(manualsPath, data.DeviceFile, cancellationToken);
@@ -31,7 +33,7 @@ public class DatabaseSeeder(
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         var models = await AddMissingModelsAsync(data.DeviceFile, cancellationToken);
-        var devices = await AddMissingDevicesAsync(data.DeviceFile, models, cancellationToken);
+        var devices = await AddOrRestoreDevicesAsync(data.DeviceFile, models, resetDevices, cancellationToken);
         var loadedManuals = await AddOrReplaceManualsAsync(manuals, models, cancellationToken);
         var skippedCases = await AddMissingTicketsAsync(data, devices, cancellationToken);
 
@@ -41,6 +43,10 @@ public class DatabaseSeeder(
             "Seeding finished. Rows written: {Rows}. Manuals added or replaced: {LoadedManuals}. "
             + "Cases skipped because they have no customer email: {SkippedCases}",
             rows, loadedManuals, skippedCases);
+        if (resetDevices)
+        {
+            logger.LogInformation("All {Count} devices have their original values again", data.DeviceFile.Devices.Count);
+        }
     }
 
     private sealed record ManualWithVectors(LoadedManual Manual, string ContentHash, List<Vector> Vectors);
@@ -130,28 +136,33 @@ public class DatabaseSeeder(
         return models;
     }
 
-    private async Task<Dictionary<string, Device>> AddMissingDevicesAsync(
-        DeviceFile file, Dictionary<string, DeviceModel> models, CancellationToken cancellationToken)
+    private async Task<Dictionary<string, Device>> AddOrRestoreDevicesAsync(
+        DeviceFile file, Dictionary<string, DeviceModel> models, bool restore, CancellationToken cancellationToken)
     {
         // Load the model too, because tickets copy it from the device.
         var devices = await db.Devices.Include(d => d.DeviceModel)
             .ToDictionaryAsync(d => d.Serial, cancellationToken);
-        foreach (var seed in file.Devices.Where(d => !devices.ContainsKey(d.Serial)))
+        foreach (var seed in file.Devices)
         {
-            var device = new Device
+            if (!devices.TryGetValue(seed.Serial, out var device))
             {
-                Serial = seed.Serial,
-                Label = seed.Label,
-                DeviceModel = models[seed.DeviceModel],
-                FirmwareVersion = seed.FirmwareVersion,
-                BatteryPercent = seed.BatteryPercent,
-                LastErrorCode = seed.LastErrorCode,
-                // Npgsql only writes UTC values to timestamptz columns.
-                LastSeenAt = seed.LastSeenAt?.ToUniversalTime(),
-                SimulatedStatus = seed.Status.GetRawText()
-            };
-            db.Devices.Add(device);
-            devices.Add(device.Serial, device);
+                device = new Device { Serial = seed.Serial, Label = seed.Label, FirmwareVersion = seed.FirmwareVersion };
+                db.Devices.Add(device);
+                devices.Add(device.Serial, device);
+            }
+            else if (!restore)
+            {
+                continue;
+            }
+
+            device.Label = seed.Label;
+            device.DeviceModel = models[seed.DeviceModel];
+            device.FirmwareVersion = seed.FirmwareVersion;
+            device.BatteryPercent = seed.BatteryPercent;
+            device.LastErrorCode = seed.LastErrorCode;
+            // Npgsql only writes UTC values to timestamptz columns.
+            device.LastSeenAt = seed.LastSeenAt?.ToUniversalTime();
+            device.SimulatedStatus = seed.Status.GetRawText();
         }
 
         return devices;

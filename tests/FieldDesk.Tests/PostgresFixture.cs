@@ -39,7 +39,8 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// <summary>Seeds with a new context each time, like a new run of the command.</summary>
     public static async Task SeedAsync(
         string connectionString, string? casesPath = null, ILogger<DatabaseSeeder>? logger = null,
-        string? manualsPath = null, IEmbeddingGenerator<string, Embedding<float>>? generator = null)
+        string? manualsPath = null, IEmbeddingGenerator<string, Embedding<float>>? generator = null,
+        bool resetDevices = false)
     {
         await using var db = CreateContext(connectionString);
         var seeder = new DatabaseSeeder(
@@ -49,6 +50,7 @@ public sealed class PostgresFixture : IAsyncLifetime
             Path.Combine(AppContext.BaseDirectory, "devices.json"),
             casesPath ?? Path.Combine(AppContext.BaseDirectory, "cases.json"),
             manualsPath ?? Path.Combine(AppContext.BaseDirectory, "manuals", "manuals.json"),
+            resetDevices,
             TestContext.Current.CancellationToken);
     }
 }

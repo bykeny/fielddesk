@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FieldDesk.Api.Data;
+using FieldDesk.Api.Features.Devices;
 using FieldDesk.Api.Features.Knowledge;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
@@ -13,18 +14,16 @@ namespace FieldDesk.Api.Features.Agent;
 public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSettings settings)
 {
     private const string SourceKeysProperty = "source_keys";
-    private static readonly TimeSpan ProposalLifetime = TimeSpan.FromHours(24);
+    public static readonly TimeSpan ProposalLifetime = TimeSpan.FromHours(24);
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    /// <summary>For everything that the model reads as a tool result.</summary>
+    public static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
 
     /// <summary>Shown to the model, so that it can correct its call.</summary>
     private sealed class ToolException(string message) : Exception(message);
-
-    /// <summary>The part of devices.simulated_status that the reset rules need.</summary>
-    private sealed record DeviceState(string? Mode, string? Network, string? PowerSource, int? FailedSyncs);
 
     /// <summary>Searches for the ticket's device model. The message remembers which sections the model has seen.</summary>
     public async Task<List<SearchResult>> SearchAsync(
@@ -43,8 +42,10 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
     /// The messages that the model had when it made these calls. Results of other calls in the same response do not
     /// count, because the model has not read them yet.
     /// </param>
+    /// <param name="offered">The tools in the request. The model can also ask for others, which are refused.</param>
     public async Task<ChatMessage> RunAsync(
-        AgentRun run, List<ChatMessage> seen, List<FunctionCallContent> calls, CancellationToken cancellationToken)
+        AgentRun run, List<ChatMessage> seen, List<FunctionCallContent> calls, IList<AITool> offered,
+        CancellationToken cancellationToken)
     {
         var message = new ChatMessage(ChatRole.Tool, new List<AIContent>());
         var asksForReset = calls.Any(c => c.Name == ToolCatalog.ResetDevice);
@@ -53,8 +54,7 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
             object result;
             try
             {
-                if (ToolCatalog.For(run.Ticket.DeviceId is not null, run.Ticket.DeviceModelId is not null)
-                    .All(t => t.Name != call.Name))
+                if (offered.All(t => t.Name != call.Name))
                 {
                     throw new ToolException($"The tool '{call.Name}' is not available for this ticket.");
                 }
@@ -141,7 +141,7 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
         MinutesSinceLastSeen = device.LastSeenAt is { } lastSeen
             ? (int)((settings.DevicesAsOf ?? DateTimeOffset.UtcNow) - lastSeen).TotalMinutes
             : (int?)null,
-        Status = JsonSerializer.Deserialize<JsonElement>(device.SimulatedStatus)
+        Status = SimulatedDeviceGateway.GetReportedStatus(device)
     };
 
     private async Task<object> ProposeResetAsync(
@@ -154,15 +154,10 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
             throw new ToolException("Refused. Call GetDeviceStatus and read its result first.");
         }
 
-        // The customer's consent cannot be checked here. The human who approves the reset decides on it.
         var device = await LoadDeviceAsync(run, cancellationToken);
-        var state = JsonSerializer.Deserialize<DeviceState>(device.SimulatedStatus, JsonOptions)!;
-        if (device.LastErrorCode != "E-512"
-            || state is not { Mode: "active", Network: "connected", PowerSource: "main", FailedSyncs: >= 2 })
+        if (!ResetRules.AreMetBy(device))
         {
-            throw new ToolException(
-                "Refused. A reset needs all of: last error E-512, at least 2 failed syncs, mode active, "
-                + "network connected, main power.");
+            throw new ToolException($"Refused. {ResetRules.Description}");
         }
 
         SetTriage(run.Ticket, call);
@@ -179,7 +174,7 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
         run.Status = AgentRunStatus.AwaitingApproval;
         run.Outcome = AgentOutcome.ProposeAction;
         run.Ticket.Status = TicketStatus.AwaitingApproval;
-        return new { Status = "waiting_for_approval" };
+        return new { Status = ChatHistory.WaitingForApproval };
     }
 
     private async Task<List<MessageCitation>> GetCitationsAsync(

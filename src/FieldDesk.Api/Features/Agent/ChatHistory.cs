@@ -7,6 +7,12 @@ namespace FieldDesk.Api.Features.Agent;
 /// <summary>Converts the messages of a run to JSON and back.</summary>
 public static class ChatHistory
 {
+    /// <summary>
+    /// The result of an accepted ResetDevice call while the run is paused. The model never sees it, because
+    /// ReplaceResetResult puts the real result in its place before the run continues.
+    /// </summary>
+    public const string WaitingForApproval = "waiting_for_approval";
+
     public static string ToJson(List<ChatMessage> messages) =>
         JsonSerializer.Serialize(messages, AIJsonUtilities.DefaultOptions);
 
@@ -38,6 +44,32 @@ public static class ChatHistory
             .Select((call, position) => (call, results.ElementAtOrDefault(position)?.Result))
             .ToList();
     }
+
+    /// <summary>
+    /// Replaces the result of the proposed reset and nothing else. The run paused right after that call, so it is in
+    /// the last message.
+    /// </summary>
+    public static string ReplaceResetResult(string json, JsonElement result)
+    {
+        var messages = FromJson(json);
+        var waiting = messages.Count < 2
+            ? []
+            : GetCallsWithResults(messages, messages.Count - 2).Index()
+                .Where(c => c.Item.Call.Name == ToolCatalog.ResetDevice && IsWaiting(c.Item.Result))
+                .Select(c => c.Index)
+                .ToList();
+        if (waiting is not [var position])
+        {
+            throw new InvalidOperationException($"Expected one result that waits for approval, but found {waiting.Count}.");
+        }
+
+        messages[^1].Contents.OfType<FunctionResultContent>().ElementAt(position).Result = result;
+        return ToJson(messages);
+    }
+
+    private static bool IsWaiting(object? result) =>
+        result is JsonElement { ValueKind: JsonValueKind.Object } element
+        && element.TryGetProperty("status", out var status) && status.ValueEquals(WaitingForApproval);
 
     private static string? GetError(object? result) =>
         result is JsonElement { ValueKind: JsonValueKind.Object } element && element.TryGetProperty("error", out var error)

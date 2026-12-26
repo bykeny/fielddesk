@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using FieldDesk.Api.Data;
 using FieldDesk.Api.Features;
 using FieldDesk.Api.Features.Agent;
+using FieldDesk.Api.Features.Devices;
 using FieldDesk.Api.Features.Evals;
 using FieldDesk.Api.Features.Knowledge;
 using FieldDesk.Api.Features.Seeding;
@@ -18,7 +19,9 @@ builder.Services.AddScoped<HybridSearch>();
 builder.Services.AddScoped<RetrievalEval>();
 builder.Services.AddScoped<AgentTools>();
 builder.Services.AddScoped<AgentRunner>();
+builder.Services.AddScoped<ProposalDecisions>();
 builder.Services.AddSingleton<AgentEval>();
+builder.Services.AddSingleton<IDeviceGateway, SimulatedDeviceGateway>();
 builder.Services.AddSingleton(EmbeddingsCommand.GetOptions);
 builder.Services.AddSingleton(services => EmbeddingCache.Load(services.GetRequiredService<EmbeddingOptions>()));
 
@@ -33,7 +36,9 @@ builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(ser
 });
 var agentSettings = new AgentSettings(
     builder.Configuration["Agent:Model"] ?? throw new InvalidOperationException("Setting 'Agent:Model' is missing."),
-    builder.Configuration.GetValue<DateTimeOffset?>("Devices:AsOf"));
+    builder.Configuration.GetValue<DateTimeOffset?>("Devices:AsOf"),
+    builder.Configuration["SupportAgent:Name"]
+        ?? throw new InvalidOperationException("Setting 'SupportAgent:Name' is missing."));
 builder.Services.AddSingleton(agentSettings);
 if (gemini is not null)
 {
@@ -52,7 +57,7 @@ var app = builder.Build();
 
 if (args is ["seed", ..])
 {
-    return await SeedCommand.RunAsync(app);
+    return await SeedCommand.RunAsync(app, args);
 }
 
 if (args is ["embeddings", ..])
