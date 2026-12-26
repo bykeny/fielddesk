@@ -46,10 +46,13 @@ public sealed class AgentTestHost : IAsyncDisposable
     {
         using var response = await PostRunAsync();
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<AgentRunResponse>(ApiFactory.Json, Cancel);
+        var body = await response.Content.ReadFromJsonAsync<AgentRunDetails>(ApiFactory.Json, Cancel);
         await using var db = PostgresFixture.CreateContext(Database);
         return await db.AgentRuns.Include(r => r.Ticket).AsNoTracking().SingleAsync(r => r.Id == body!.Id, Cancel);
     }
+
+    public async Task<T> GetAsync<T>(string url) =>
+        (await Client.GetFromJsonAsync<T>(url, ApiFactory.Json, Cancel))!;
 
     public async Task<List<TicketMessage>> GetAiMessagesAsync()
     {

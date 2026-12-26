@@ -17,6 +17,24 @@ public static class ChatHistory
         return messages;
     }
 
+    /// <summary>Every tool call in order, including refused ones.</summary>
+    public static List<ToolCall> GetToolCalls(string json)
+    {
+        var contents = FromJson(json).SelectMany(m => m.Contents).ToList();
+        // Not a dictionary by call ID, because Gemini could repeat an ID in a later response.
+        var results = contents.OfType<FunctionResultContent>().ToLookup(r => r.CallId);
+        return contents.OfType<FunctionCallContent>()
+            .Select(call => new ToolCall(
+                call.Name, call.Arguments,
+                results[call.CallId].Select(r => GetError(r.Result)).FirstOrDefault(e => e is not null)))
+            .ToList();
+    }
+
+    private static string? GetError(object? result) =>
+        result is JsonElement { ValueKind: JsonValueKind.Object } element && element.TryGetProperty("error", out var error)
+            ? error.GetString()
+            : null;
+
     /// <summary>
     /// Gemini rejects a function call whose thought signature is missing. The SDK keeps the signature as a separate
     /// reasoning content directly after the call, which is saved like any other content. For parallel calls Gemini

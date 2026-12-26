@@ -80,5 +80,6 @@ app.MapGet("/health", async (FieldDeskDbContext db, CancellationToken cancellati
 app.MapTicketEndpoints();
 app.MapAgentEndpoints();
 
+await AgentRecovery.RecoverAsync(app.Services);
 app.Run();
 return 0;
