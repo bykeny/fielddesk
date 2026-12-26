@@ -17,4 +17,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Pgvector.EntityFrameworkCore" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Features/Agent/AgentPrompt.md" LogicalName="AgentPrompt.md" />
+  </ItemGroup>
 </Project>

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using FieldDesk.Api.Data;
 using FieldDesk.Api.Features;
+using FieldDesk.Api.Features.Agent;
 using FieldDesk.Api.Features.Evals;
 using FieldDesk.Api.Features.Knowledge;
 using FieldDesk.Api.Features.Seeding;
@@ -15,6 +16,8 @@ builder.Services.AddDbContext<FieldDeskDbContext>(options =>
 builder.Services.AddScoped<DatabaseSeeder>();
 builder.Services.AddScoped<HybridSearch>();
 builder.Services.AddScoped<RetrievalEval>();
+builder.Services.AddScoped<AgentTools>();
+builder.Services.AddScoped<AgentRunner>();
 builder.Services.AddSingleton(EmbeddingsCommand.GetOptions);
 builder.Services.AddSingleton(services => EmbeddingCache.Load(services.GetRequiredService<EmbeddingOptions>()));
 
@@ -27,10 +30,13 @@ builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(ser
         services.GetRequiredService<EmbeddingCache>(), options,
         gemini?.AsIEmbeddingGenerator(options.Model, options.Dimensions));
 });
+var agentSettings = new AgentSettings(
+    builder.Configuration["Agent:Model"] ?? throw new InvalidOperationException("Setting 'Agent:Model' is missing."),
+    builder.Configuration.GetValue<DateTimeOffset?>("Devices:AsOf"));
+builder.Services.AddSingleton(agentSettings);
 if (gemini is not null)
 {
-    builder.Services.AddSingleton(gemini.AsIChatClient(
-        builder.Configuration["Agent:Model"] ?? throw new InvalidOperationException("Setting 'Agent:Model' is missing.")));
+    builder.Services.AddSingleton(gemini.AsIChatClient(agentSettings.Model));
 }
 
 builder.Services.AddOpenApi();
@@ -72,6 +78,7 @@ app.MapGet("/health", async (FieldDeskDbContext db, CancellationToken cancellati
         ? Results.Ok(new { status = "healthy" })
         : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
 app.MapTicketEndpoints();
+app.MapAgentEndpoints();
 
 app.Run();
 return 0;

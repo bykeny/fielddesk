@@ -1,5 +1,4 @@
 using FieldDesk.Api.Features.Seeding;
-using Google.GenAI;
 using Microsoft.Extensions.AI;
 
 namespace FieldDesk.Api.Features.Knowledge;
@@ -68,15 +67,8 @@ public static class EmbeddingsCommand
                 await output.WriteLineAsync($"Embedded {added} of {missing.Count}");
             }
         }
-        // ApiException, the SDK's error type, is an HttpRequestException too. A timeout is an OperationCanceledException.
-        catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
+        catch (Exception exception) when (GeminiClient.DescribeFailure(exception) is { } reason)
         {
-            var reason = exception switch
-            {
-                ApiException { StatusCode: 429 } => "Gemini's rate limit was reached and waiting did not help.",
-                OperationCanceledException => "Gemini did not answer in time.",
-                _ => $"The request to Gemini failed: {exception.Message}"
-            };
             await error.WriteLineAsync(
                 $"{reason}\nSaved {added} of {missing.Count} missing embeddings. Run the command again to continue.");
             return 1;

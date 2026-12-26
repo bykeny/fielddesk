@@ -99,7 +99,8 @@
                 "installation",
                 "data_sync",
                 "other"
-              ]
+              ],
+              "description": "power: vehicle supply, fuse, or backup battery. connectivity: SIM, mobile network, data connection, or a device that appears offline. gnss: satellite position. sensor: a fault in a sensor inside the device. installation: mounting, or the wiring of input signals such as ignition. data_sync: stored records that do not upload. other: none of these, or not enough information."
             },
             "urgency": {
               "enum": [

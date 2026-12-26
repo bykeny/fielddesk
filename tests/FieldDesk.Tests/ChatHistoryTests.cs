@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using FieldDesk.Api.Data;
 using FieldDesk.Api.Features;
@@ -45,7 +46,7 @@ public class ChatHistoryTests(PostgresFixture postgres)
         messages.AddRange((await chat.GetResponseAsync(messages, cancellationToken: Cancel)).Messages);
         messages.Add(new ChatMessage(ChatRole.Tool,
         [
-            new FunctionResultContent("call-1", "sections"),
+            new FunctionResultContent("call-1", JsonSerializer.SerializeToElement(new { sections = new[] { "one" } })),
             new FunctionResultContent("call-2", "status")
         ]));
 
@@ -66,6 +67,7 @@ public class ChatHistoryTests(PostgresFixture postgres)
         var results = contents[2]!["parts"]!.AsArray().Select(p => p!["functionResponse"]!).ToList();
         Assert.Equal(["call-1", "call-2"], results.Select(r => (string)r["id"]!));
         Assert.Equal(["SearchManuals", "GetDeviceStatus"], results.Select(r => (string)r["name"]!));
+        Assert.Equal("one", (string)results[0]["response"]!["result"]!["sections"]![0]!);
     }
 
     private static void AssertSameCall(JsonNode expected, JsonNode actual) =>

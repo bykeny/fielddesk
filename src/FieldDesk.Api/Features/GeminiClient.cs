@@ -28,6 +28,16 @@ public static class GeminiClient
         return new Client(vertexAI: false, apiKey: apiKey, httpOptions: http);
     }
 
+    /// <summary>A short reason for the user, or null if the error did not come from a request to Gemini.</summary>
+    public static string? DescribeFailure(Exception exception) => exception switch
+    {
+        // ApiException, the SDK's error type, is an HttpRequestException too. A timeout is an OperationCanceledException.
+        ApiException { StatusCode: 429 } => "Gemini's rate limit was reached and waiting did not help.",
+        OperationCanceledException => "Gemini did not answer in time.",
+        HttpRequestException => $"The request to Gemini failed: {exception.Message}",
+        _ => null
+    };
+
     /// <summary>
     /// Only the API may call Gemini through the shared services. "seed" and "eval" stay cache-only, even if a key is
     /// configured, and "embeddings" creates its own client.
