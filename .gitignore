@@ -16,3 +16,8 @@ TestResults/
 .env.*
 !.env.example
 .claude/settings.local.json
+
+# Web app
+node_modules/
+web/dist/
+web/screenshots/

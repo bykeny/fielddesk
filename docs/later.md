@@ -34,6 +34,8 @@ Ideas and known issues that are outside the current milestone.
 - An expired proposal is only escalated when somebody tries to decide on it, or at the next API start.
 - After a reset with an unknown result, approvals for the same device are blocked for 25 hours. Let a human record that
   the device was checked, which ends the block early.
+- While a reset runs, the ticket still has the status `AwaitingApproval`, so the inbox shows "Reset to decide" for these
+  seconds. The ticket itself shows that the reset is running.
 - Restoring the devices also deletes the idempotency keys of the simulated gateway, because they are in the same column.
 
 ## Manuals

@@ -21,6 +21,24 @@ jobs:
       # The tests start their own PostgreSQL container. Docker is already on the runner.
       - run: dotnet test --no-build
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      # Checks the types first.
+      - run: npm run build
+      - run: npm test
+
   # No secrets: the embeddings come from the committed cache.
   retrieval-eval:
     runs-on: ubuntu-latest

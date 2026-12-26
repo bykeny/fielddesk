@@ -95,6 +95,8 @@ CREATE TABLE ticket_messages (
     status       text NOT NULL CHECK (status IN ('Received','Draft','Sent','Rejected')),
     body         text NOT NULL,
     ai_body      text,                          -- original draft, kept if a human edits it
+    decided_by   text,                          -- who sent or rejected the draft, or wrote the reply
+    decided_at   timestamptz,
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ix_messages_ticket ON ticket_messages (ticket_id, created_at);

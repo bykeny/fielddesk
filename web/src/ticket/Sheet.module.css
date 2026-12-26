@@ -1,0 +1,117 @@
+.sheet {
+  background: var(--sheet);
+  border: 2px solid var(--ink);
+  padding: 16px 20px 18px;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.sheet > * + *,
+.record > * + * {
+  margin-top: 10px;
+}
+
+/* Exactly as it will be sent, with its line breaks. */
+.letter {
+  white-space: pre-wrap;
+}
+
+.below > * {
+  margin-top: 12px;
+}
+
+.record {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.record h2 {
+  margin-bottom: 4px;
+}
+
+.record h2 + * {
+  margin-top: 0;
+}
+
+.earlier {
+  white-space: pre-wrap;
+  border-left: 2px solid var(--line);
+  padding-left: 14px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: fit-content(130px) 1fr;
+  gap: 6px 16px;
+  font-size: 16px;
+}
+
+.facts dt {
+  color: var(--ground);
+}
+
+.deleted {
+  color: var(--delete);
+  font-weight: 600;
+}
+
+.form {
+  margin-top: 20px;
+}
+
+.sheet h4 {
+  margin-top: 14px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ground);
+}
+
+.rules {
+  list-style: none;
+  padding: 0;
+  margin-top: 4px;
+  font-size: 16px;
+}
+
+.rules li {
+  display: grid;
+  grid-template-columns: 1fr 170px;
+  gap: 2px 14px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Only needed where the rule and its result are on one line. */
+.colon {
+  display: none;
+}
+
+.unmet {
+  font-weight: 600;
+}
+
+.consent {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.consent input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  translate: 0 3px;
+  accent-color: var(--ink);
+}
+
+@media (max-width: 480px) {
+  .rules li {
+    display: block;
+  }
+
+  .colon {
+    display: inline;
+  }
+}

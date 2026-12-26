@@ -26,6 +26,10 @@ public record AgentRunDetails(
 public record ToolCall(string Name, IDictionary<string, object?>? Arguments, string? Error);
 
 /// <param name="UnsentRecords">What the device holds now, so 0 after a reset. The result says how many were deleted.</param>
+/// <param name="Rules">
+/// The rules with the device's current values. Empty after the decision, because a reset itself changes these values.
+/// They only inform the human: approving checks them again.
+/// </param>
 public record ProposalDto(
     Guid Id,
     string ToolName,
@@ -35,6 +39,7 @@ public record ProposalDto(
     string DeviceSerial,
     string DeviceLabel,
     int? UnsentRecords,
+    List<ResetRuleResult> Rules,
     string? DecidedBy,
     DateTimeOffset? DecidedAt,
     string? DecisionNote,

@@ -14,7 +14,7 @@ namespace FieldDesk.Tests;
 
 /// <summary>Runs the real API in memory against the given database. With a chat client, the agent can run too.</summary>
 public sealed class ApiFactory(string connectionString, string environment = "Development", IChatClient? chat = null,
-    IInterceptor? interceptor = null, IDeviceGateway? gateway = null)
+    IInterceptor? interceptor = null, IDeviceGateway? gateway = null, string? webRoot = null)
     : WebApplicationFactory<Program>
 {
     /// <summary>Reads responses the way the API writes them, with enums as text.</summary>
@@ -29,6 +29,11 @@ public sealed class ApiFactory(string connectionString, string environment = "De
         builder.UseSetting("ConnectionStrings:Default", connectionString);
         // Development loads the developer's user secrets. Without this, tests could call Gemini with a real key.
         builder.UseSetting("Gemini:ApiKey", "");
+        if (webRoot is not null)
+        {
+            builder.UseWebRoot(webRoot);
+        }
+
         if (interceptor is not null)
         {
             builder.ConfigureTestServices(services => services

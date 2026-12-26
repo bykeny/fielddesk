@@ -1,0 +1,20 @@
+.values {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 14px;
+  font-size: 15px;
+  line-height: 21px;
+  margin-bottom: 8px;
+}
+
+.row {
+  display: contents;
+}
+
+.values dt {
+  color: var(--ground);
+}
+
+.values dd {
+  overflow-wrap: anywhere;
+}

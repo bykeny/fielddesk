@@ -129,5 +129,6 @@ public static class AgentEndpoints
     private static ProposalDto ToDto(ProposedAction proposal) => new(
         proposal.Id, proposal.ToolName, proposal.Reason, proposal.Status, proposal.ExpiresAt,
         proposal.Device.Serial, proposal.Device.Label, ResetRules.GetUnsentRecords(proposal.Device),
+        proposal.Status == ProposedActionStatus.Pending ? ResetRules.Check(proposal.Device) : [],
         proposal.DecidedBy, proposal.DecidedAt, proposal.DecisionNote, proposal.Result);
 }

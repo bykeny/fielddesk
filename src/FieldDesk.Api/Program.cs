@@ -49,7 +49,11 @@ builder.Services.AddOpenApi();
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+{
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    // The web default also accepts numbers as strings. Then OpenAPI, and the web app's types, would say "number or string".
+    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+});
 // In Development a malformed request throws by default. Return a plain 400 in every environment.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 
@@ -74,6 +78,14 @@ if (args is ["eval", ..])
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+// The built web app. The Docker image has it in wwwroot. During development, Vite serves it instead.
+var webFiles = new StaticFileOptions
+{
+    // The browser asks whether a file changed. Otherwise it could keep an old index.html that names deleted files.
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache"
+};
+app.UseStaticFiles(webFiles);
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -84,7 +96,11 @@ app.MapGet("/health", async (FieldDeskDbContext db, CancellationToken cancellati
         ? Results.Ok(new { status = "healthy" })
         : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
 app.MapTicketEndpoints();
+app.MapReplyEndpoints();
 app.MapAgentEndpoints();
+// Only the app's own pages. Any other unknown path is a mistake and gets a 404.
+app.MapFallbackToFile("/", "index.html", webFiles);
+app.MapFallbackToFile("/inbox/{ticketId}", "index.html", webFiles);
 
 await AgentRecovery.RecoverAsync(app.Services);
 app.Run();
