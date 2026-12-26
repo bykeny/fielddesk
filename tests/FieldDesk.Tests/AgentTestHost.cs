@@ -44,8 +44,25 @@ public sealed class AgentTestHost : IAsyncDisposable
         return new AgentTestHost(database, api, client, ticket!.Id);
     }
 
+    /// <summary>Runs the agent until it waits for approval. The script is for the time after the decision.</summary>
+    public static async Task<(AgentTestHost Host, ScriptedChatClient Chat, ProposedAction Proposal)> StartPausedAsync(
+        PostgresFixture postgres, IDeviceGateway? gateway, params Func<ChatResponse>[] script)
+    {
+        var chat = new ScriptedChatClient(
+        [
+            ScriptedChatClient.Reply(ScriptedChatClient.Call("GetDeviceStatus")),
+            ScriptedChatClient.Reply(ScriptedChatClient.Call(
+                "ResetDevice", new { reason = "All met.", category = "data_sync", urgency = "high" })),
+            .. script
+        ]);
+        // The subject puts the E-512 section into the first search, so a draft can cite it.
+        var host = await StartAsync(postgres, chat, ResettableSerial, subject: "E-512", gateway: gateway);
+        Assert.Equal(AgentRunStatus.AwaitingApproval, (await host.RunAsync()).Status);
+        return (host, chat, (await host.GetProposalsAsync()).Single());
+    }
+
     /// <summary>A second API on the same database, which runs the startup recovery.</summary>
-    public static AgentTestHost Restart(AgentTestHost host, IChatClient chat, IDeviceGateway gateway)
+    public static AgentTestHost Restart(AgentTestHost host, IChatClient? chat, IDeviceGateway gateway)
     {
         var api = new ApiFactory(host.Database, chat: chat, gateway: gateway);
         return new AgentTestHost(host.Database, api, api.CreateClient(), host.TicketId);
@@ -63,6 +80,13 @@ public sealed class AgentTestHost : IAsyncDisposable
         await using var db = PostgresFixture.CreateContext(Database);
         return await db.AgentRuns.Include(r => r.Ticket).AsNoTracking().SingleAsync(r => r.Id == body!.Id, Cancel);
     }
+
+    public Task<HttpResponseMessage> PostApproveAsync(Guid proposalId, CancellationToken? cancel = null) =>
+        Client.PostAsJsonAsync(
+            $"/proposed-actions/{proposalId}/approve", new { customerAcceptedDataLoss = true }, cancel ?? Cancel);
+
+    public Task<HttpResponseMessage> PostRejectAsync(Guid proposalId, string note = "Not now.") =>
+        Client.PostAsJsonAsync($"/proposed-actions/{proposalId}/reject", new { note }, Cancel);
 
     /// <summary>Decides in a new scope, like a request to the API.</summary>
     public async Task<DecisionResult> DecideAsync(Func<ProposalDecisions, IChatClient, Task<DecisionResult>> decide)

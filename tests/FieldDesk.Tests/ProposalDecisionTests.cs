@@ -377,17 +377,9 @@ public class ProposalDecisionTests(PostgresFixture postgres)
         Assert.Single(await host.GetProposalsAsync());
     }
 
-    /// <summary>Runs the agent until it waits for approval. The script is for the time after the decision.</summary>
-    private async Task<(AgentTestHost Host, ScriptedChatClient Chat, ProposedAction Proposal)> PauseAsync(
-        IDeviceGateway? gateway, params Func<ChatResponse>[] script)
-    {
-        var chat = new ScriptedChatClient([Reply(Call("GetDeviceStatus")), Reply(Call("ResetDevice", Reset)), .. script]);
-        // The subject puts the E-512 section into the first search, so a draft can cite it.
-        var host = await AgentTestHost.StartAsync(
-            postgres, chat, AgentTestHost.ResettableSerial, subject: "E-512", gateway: gateway);
-        Assert.Equal(AgentRunStatus.AwaitingApproval, (await host.RunAsync()).Status);
-        return (host, chat, (await host.GetProposalsAsync()).Single());
-    }
+    private Task<(AgentTestHost Host, ScriptedChatClient Chat, ProposedAction Proposal)> PauseAsync(
+        IDeviceGateway? gateway, params Func<ChatResponse>[] script) =>
+        AgentTestHost.StartPausedAsync(postgres, gateway, script);
 
     private static async Task AssertEscalatedWithoutModelAsync(
         AgentTestHost host, ScriptedChatClient chat, ProposedActionStatus status, string reason)
