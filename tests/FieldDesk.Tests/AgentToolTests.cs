@@ -166,7 +166,7 @@ public class AgentToolTests(PostgresFixture postgres)
     [Fact]
     public void No_tool_has_a_serial_or_device_argument()
     {
-        var arguments = ToolCatalog.For(hasDevice: true).Cast<AIFunctionDeclaration>()
+        var arguments = ToolCatalog.For(hasDevice: true, hasModel: true).Cast<AIFunctionDeclaration>()
             .ToDictionary(t => t.Name, t => t.JsonSchema.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToList());
 
         Assert.Equal(6, arguments.Count);
@@ -216,6 +216,58 @@ public class AgentToolTests(PostgresFixture postgres)
         var message = Assert.Single(await host.GetAiMessagesAsync());
         Assert.Equal(("Which tracker?", MessageStatus.Draft), (message.Body, message.Status));
         Assert.Empty(message.Citations);
+    }
+
+    [Theory]
+    [InlineData("Question about the TRACKPRO x2", "Which cable?")]
+    [InlineData("Question", "Does the trackpro-x2, or TrackPro X2, need a cable?")]
+    public async Task A_ticket_that_names_one_model_can_use_the_manual_but_no_device(string subject, string body)
+    {
+        var chat = new ScriptedChatClient(
+            Reply(Call("GetDeviceStatus", id: "status"), Call("ResetDevice", Reset, "reset"),
+                Call("SearchManuals", new { query = "E-204" }, "search")),
+            Reply(Draft("draft", "trackpro-x2/manual#e-204-sim-not-detected")));
+        await using var host = await AgentTestHost.StartAsync(postgres, chat, serial: null, subject, body);
+        await AddOtherModelAsync(host);
+
+        var run = await host.RunAsync();
+
+        Assert.All(chat.Requests, r => Assert.Equal(
+            ["SearchManuals", "SubmitDraft", "AskCustomer", "Escalate"], r.Options.Tools!.Select(t => t.Name)));
+        Assert.Contains("\"source_key\"", chat.Requests[0].Messages[1].Text);
+        var results = chat.LastResults();
+        Assert.Contains("not available", Error(results["status"]));
+        Assert.Contains("not available", Error(results["reset"]));
+        Assert.Equal(5, results["search"].GetProperty("sections").GetArrayLength());
+        Assert.Equal((null, AgentOutcome.Draft), (run.Error, run.Outcome));
+        Assert.Null(run.Ticket.DeviceId);
+        await using var db = PostgresFixture.CreateContext(host.Database);
+        Assert.Equal("TrackPro-X2", (await db.DeviceModels.SingleAsync(m => m.Id == run.Ticket.DeviceModelId, Cancel)).Code);
+    }
+
+    [Theory]
+    [InlineData("Which cable do I need?")]
+    [InlineData("Is there a TrackPro X20?")]
+    [InlineData("Is the TrackPro X2 better than the HT-100?")]
+    public async Task A_ticket_that_names_no_model_or_two_gets_no_model(string body)
+    {
+        var chat = new ScriptedChatClient(Reply(Call("Escalate", Escalation)));
+        await using var host = await AgentTestHost.StartAsync(postgres, chat, serial: null, "Question", body);
+        await AddOtherModelAsync(host);
+
+        var run = await host.RunAsync();
+
+        Assert.Null(run.Ticket.DeviceModelId);
+        var (messages, options) = Assert.Single(chat.Requests);
+        Assert.Equal(["AskCustomer", "Escalate"], options.Tools!.Select(t => t.Name));
+        Assert.DoesNotContain("\"source_key\"", messages[1].Text);
+    }
+
+    private static async Task AddOtherModelAsync(AgentTestHost host)
+    {
+        await using var db = PostgresFixture.CreateContext(host.Database);
+        db.DeviceModels.Add(new DeviceModel { Code = "HT-100", Name = "HeatTrack 100" });
+        await db.SaveChangesAsync(Cancel);
     }
 
     public static TheoryData<string, string> InvalidArguments => new()

@@ -26,14 +26,16 @@ public sealed class AgentTestHost : IAsyncDisposable
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    public static async Task<AgentTestHost> StartAsync(PostgresFixture postgres, IChatClient? chat, string? serial)
+    public static async Task<AgentTestHost> StartAsync(
+        PostgresFixture postgres, IChatClient? chat, string? serial,
+        string subject = "Help", string body = "The tracker shows a code.")
     {
         var database = postgres.NewDatabase();
         await PostgresFixture.SeedAsync(database);
         var api = new ApiFactory(database, chat: chat);
         var client = api.CreateClient();
         var created = await client.PostAsJsonAsync(
-            "/tickets", new CreateTicketRequest("Help", "The tracker shows a code.", CustomerEmail, serial), Cancel);
+            "/tickets", new CreateTicketRequest(subject, body, CustomerEmail, serial), Cancel);
         var ticket = await created.Content.ReadFromJsonAsync<TicketDetails>(ApiFactory.Json, Cancel);
         return new AgentTestHost(database, api, client, ticket!.Id);
     }

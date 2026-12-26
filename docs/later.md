@@ -17,6 +17,11 @@ Ideas and known issues that are outside the current milestone.
   nothing else runs the agent.
 - Killing the agent eval (not Ctrl+C, which is handled) leaves one ticket in the inbox.
 
+## Agent
+
+- A draft can tell the customer to update the firmware without the conditions: about 15 minutes, main power, ignition on
+  and a network connection.
+
 ## Manuals
 
 - Removing a manual from `manuals.json` leaves its rows in the database. Renaming its `file` fails, because the old

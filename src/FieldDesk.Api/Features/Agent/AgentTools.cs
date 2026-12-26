@@ -30,7 +30,7 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
     public async Task<List<SearchResult>> SearchAsync(
         Ticket ticket, string query, ChatMessage message, CancellationToken cancellationToken)
     {
-        var sections = await search.SearchAsync(query, ticket.Device!.DeviceModelId, cancellationToken);
+        var sections = await search.SearchAsync(query, ticket.DeviceModelId!.Value, cancellationToken);
         var known = GetSourceKeys(message);
         message.AdditionalProperties ??= [];
         message.AdditionalProperties[SourceKeysProperty] =
@@ -53,7 +53,8 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
             object result;
             try
             {
-                if (ToolCatalog.For(run.Ticket.Device is not null).All(t => t.Name != call.Name))
+                if (ToolCatalog.For(run.Ticket.DeviceId is not null, run.Ticket.DeviceModelId is not null)
+                    .All(t => t.Name != call.Name))
                 {
                     throw new ToolException($"The tool '{call.Name}' is not available for this ticket.");
                 }

@@ -19,7 +19,7 @@ public static class ToolCatalog
         ["power", "connectivity", "gnss", "sensor", "installation", "data_sync", "other"];
     public static readonly string[] Urgencies = ["low", "normal", "high"];
 
-    private static readonly AITool[] WithoutDevice =
+    private static readonly AITool[] WithoutModel =
     [
         Declare(AskCustomer, "Finish by saving a question to the customer. A human checks it first.",
             WithTriage(("question", Text("The complete message to the customer.")))),
@@ -27,16 +27,10 @@ public static class ToolCatalog
             WithTriage(("reason", Text("Why a specialist is needed, and what is known so far."))))
     ];
 
-    private static readonly AITool[] WithDevice =
+    private static readonly AITool[] WithModel =
     [
         Declare(SearchManuals, "Finds up to 5 manual sections for the device model of this ticket.",
             ("query", Text("Error codes, symptoms or firmware version to look for."))),
-        Declare(GetDeviceStatus,
-            "Returns the firmware, battery, last error, last contact and operating status of the device of this ticket."),
-        Declare(ResetDevice,
-            "Proposes a remote reset of the device of this ticket, which deletes its unsent data. A human decides. "
-            + "Call GetDeviceStatus first.",
-            WithTriage(("reason", Text("Why every condition for a reset is met.")))),
         Declare(SubmitDraft, "Finish by saving a reply to the customer. A human checks it first.",
             WithTriage(
                 ("body", Text("The complete reply to the customer.")),
@@ -47,10 +41,23 @@ public static class ToolCatalog
                     ["minItems"] = 1,
                     ["description"] = "The source_key of every manual section that the reply uses."
                 }))),
-        .. WithoutDevice
+        .. WithoutModel
     ];
 
-    public static IList<AITool> For(bool hasDevice) => hasDevice ? WithDevice : WithoutDevice;
+    private static readonly AITool[] WithDevice =
+    [
+        Declare(GetDeviceStatus,
+            "Returns the firmware, battery, last error, last contact and operating status of the device of this ticket."),
+        Declare(ResetDevice,
+            "Proposes a remote reset of the device of this ticket, which deletes its unsent data. A human decides. "
+            + "Call GetDeviceStatus first.",
+            WithTriage(("reason", Text("Why every condition for a reset is met.")))),
+        .. WithModel
+    ];
+
+    /// <summary>The manual needs a device model. The status and a reset need the device itself.</summary>
+    public static IList<AITool> For(bool hasDevice, bool hasModel) =>
+        hasDevice ? WithDevice : hasModel ? WithModel : WithoutModel;
 
     /// <summary>These end the run. ResetDevice only pauses it.</summary>
     public static bool IsFinal(string name) => name is SubmitDraft or AskCustomer or Escalate;
