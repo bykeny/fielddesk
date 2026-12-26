@@ -18,6 +18,7 @@ builder.Services.AddScoped<HybridSearch>();
 builder.Services.AddScoped<RetrievalEval>();
 builder.Services.AddScoped<AgentTools>();
 builder.Services.AddScoped<AgentRunner>();
+builder.Services.AddSingleton<AgentEval>();
 builder.Services.AddSingleton(EmbeddingsCommand.GetOptions);
 builder.Services.AddSingleton(services => EmbeddingCache.Load(services.GetRequiredService<EmbeddingOptions>()));
 

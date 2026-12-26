@@ -270,7 +270,8 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
     private static JsonElement? GetArgument(FunctionCallContent call, string name) =>
         call.Arguments?.TryGetValue(name, out var value) is true ? JsonSerializer.SerializeToElement(value) : null;
 
-    private static string[] GetSourceKeys(ChatMessage message) =>
+    /// <summary>The sections that a message showed to the model.</summary>
+    public static string[] GetSourceKeys(ChatMessage message) =>
         message.AdditionalProperties?.TryGetValue(SourceKeysProperty, out var value) is true && value is JsonElement keys
             ? keys.Deserialize<string[]>()!
             : [];

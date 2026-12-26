@@ -58,6 +58,8 @@ public class GeminiSetupTests(PostgresFixture postgres)
     [InlineData(false, "seed")]
     [InlineData(false, "eval", "--suite", "retrieval", "--out", "out/results.json")]
     [InlineData(false, "embeddings")]
+    [InlineData(false, "eval")]
+    [InlineData(true, "eval", "--suite", "smoke", "--out", "out/results.json")]
     public void Commands_stay_cache_only(bool allowed, params string[] args) =>
         Assert.Equal(allowed, GeminiClient.IsAllowedFor(args));
 }

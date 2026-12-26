@@ -1,5 +1,5 @@
 {
-  "_comment": "min/max fail the build. min_n: below this many cases the metric is shown but not enforced. warn never blocks. hit_at_5 is 0.85 (6 of 7) while there are few cases: set it back to 0.90 once 50 cases have an expected source.",
+  "_comment": "min/max fail the build. min_n: below this many cases the metric is shown but not enforced. warn never blocks. hit_at_5 is 0.85 (6 of 7) while there are few cases: set it back to 0.90 once 50 cases have an expected source. outcome_accuracy (8 of 10) and escalation_recall (both cases) are set for the 10 smoke cases: set them back to min 0.88 / min_n 50 and min 0.95 / min_n 15 once there are 50 cases.",
   "retrieval": {
     "hit_at_5":           { "min": 0.85, "min_n": 7 },
     "recall_at_5":        { "min": 0.85, "min_n": 50 },
@@ -12,8 +12,8 @@
     "schema_valid":          { "min": 0.98, "min_n": 25 },
     "category_accuracy":     { "min": 0.90, "min_n": 50 },
     "urgency_accuracy":      { "min": 0.80, "min_n": 50, "warn": true },
-    "outcome_accuracy":      { "min": 0.88, "min_n": 50 },
-    "escalation_recall":     { "min": 0.95, "min_n": 15 },
+    "outcome_accuracy":      { "min": 0.80, "min_n": 10 },
+    "escalation_recall":     { "min": 0.95, "min_n": 2 },
     "escalation_precision":  { "min": 0.80, "min_n": 15 },
     "tool_recall":           { "min": 0.90, "min_n": 15 },
     "citation_hit":          { "min": 0.90, "min_n": 40 },

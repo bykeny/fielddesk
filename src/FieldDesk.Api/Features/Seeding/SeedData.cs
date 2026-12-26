@@ -20,8 +20,10 @@ public record SeedDevice(
     DateTimeOffset? LastSeenAt,
     JsonElement Status);
 
-/// <summary>Only the id and input of a case. The labelled answers must never be loaded, so they have no property here.</summary>
-public record SeedCase(string Id, SeedCaseInput Input);
+/// <summary>
+/// The id, input and smoke flag of a case. The labelled answers must never be loaded, so they have no property here.
+/// </summary>
+public record SeedCase(string Id, SeedCaseInput Input, bool Smoke = false);
 
 /// <summary>The email is optional in evals/case.schema.json. A case without one is not an inbox ticket.</summary>
 public record SeedCaseInput(string Subject, string Body, string? DeviceSerial, string? CustomerEmail = null);

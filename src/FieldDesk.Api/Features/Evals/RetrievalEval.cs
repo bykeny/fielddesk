@@ -35,7 +35,7 @@ public class RetrievalEval(FieldDeskDbContext db, HybridSearch search, Embedding
 
         var modelIds = await db.Devices.ToDictionaryAsync(d => d.Serial, d => d.DeviceModelId, cancellationToken);
         var results = new List<EvalCaseResult>();
-        foreach (var (id, input) in cases)
+        foreach (var (id, input, _) in cases)
         {
             results.Add(new EvalCaseResult(
                 id, new RetrievalResult(await SearchAsync(id, input, modelIds, cancellationToken))));
@@ -48,7 +48,7 @@ public class RetrievalEval(FieldDeskDbContext db, HybridSearch search, Embedding
     public static string ToJson(EvalResults results) => JsonSerializer.Serialize(results, JsonOptions);
 
     /// <summary>Outdated chunks would give a wrong score without any sign of it.</summary>
-    private async Task CheckManualsAreCurrentAsync(List<LoadedManual> manuals, CancellationToken cancellationToken)
+    public async Task CheckManualsAreCurrentAsync(List<LoadedManual> manuals, CancellationToken cancellationToken)
     {
         var storedHashes = await db.Manuals.ToDictionaryAsync(m => m.SourcePath, m => m.ContentHash, cancellationToken);
         foreach (var manual in manuals)

@@ -13,6 +13,8 @@ Portfolio project, so I must be able to explain every line in an interview.
 - Migrate and seed: `dotnet run --project src/FieldDesk.Api -- seed`
 - Retrieval eval (needs a seeded database): `dotnet run --project src/FieldDesk.Api -- eval --suite retrieval --out out/results.json`
 - Gate: `python evals/eval_gate.py --suite retrieval --cases evals/cases.json --results out/results.json --thresholds evals/thresholds.json --baseline evals/baseline.json`
+- Agent eval (calls Gemini, **only the user runs it**): `dotnet run --project src/FieldDesk.Api -- eval --suite smoke --out out/results.json`,
+  with `--case <id>` for one case. Then the same gate with `--suite smoke`. `out/traces.json` shows each step.
 - Update the embedding cache: `dotnet run --project src/FieldDesk.Api -- embeddings`. Only the user runs this, because it uses their API key.
 
 ## Architecture decisions
@@ -24,9 +26,12 @@ Portfolio project, so I must be able to explain every line in an interview.
 - Chat history is stored as `json`, not `jsonb`, because key order matters when it is loaded.
 
 ## Gotchas
-- `evals/cases.json` is both the demo inbox and the labelled test set. Only `input` may be loaded.
-  Never store, return or log `expected`, or the agent could see the answers.
+- `evals/cases.json` is both the demo inbox and the labelled test set. Only `id`, `input` and `smoke`
+  may be loaded. Never store, return or log `expected`, or the agent could see the answers.
 - PostgreSQL full-text search splits "E-204" into pieces. Error codes use the `error_codes` array.
+- Increase the version in the first line of `Features/Agent/AgentPrompt.md` with every change. Tune it on `dev` cases only.
+- The SDK silently replaces a lost Gemini thought signature with a dummy one. `ChatHistoryTests` compares the real bytes.
+- A running API locks the build output. Stop it before `dotnet build`, or add `--artifacts-path <folder>`.
 - For offline devices, `seed/devices.json` holds the last known values, not live ones.
 
 ## Git

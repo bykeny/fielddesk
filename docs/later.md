@@ -11,6 +11,11 @@ Ideas and known issues that are outside the current milestone.
 ## Evals
 
 - Set `hit_at_5` in `evals/thresholds.json` back to `min` 0.90 once 50 cases have an expected source.
+- Once there are 50 cases, set `outcome_accuracy` back to `min` 0.88 / `min_n` 50 and `escalation_recall` back to `min`
+  0.95 / `min_n` 15.
+- Starting the API during an agent eval marks the eval's active run as `Failed`, because startup recovery assumes that
+  nothing else runs the agent.
+- Killing the agent eval (not Ctrl+C, which is handled) leaves one ticket in the inbox.
 
 ## Manuals
 
