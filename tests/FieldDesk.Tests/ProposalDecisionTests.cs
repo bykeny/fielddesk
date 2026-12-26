@@ -138,16 +138,7 @@ public class ProposalDecisionTests(PostgresFixture postgres)
             gateway: null, Reply(Call("GetDeviceStatus")), Reply(Call("ResetDevice", Reset)), Reply(Call("Escalate", Escalation)));
         await using var hostLifetime = host;
         await using var db = PostgresFixture.CreateContext(host.Database);
-        var otherTicket = new Ticket
-        {
-            Subject = "Again", CustomerEmail = AgentTestHost.CustomerEmail, DeviceId = first.DeviceId,
-            DeviceModelId = await db.Devices.Where(d => d.Id == first.DeviceId).Select(d => d.DeviceModelId).SingleAsync(Cancel),
-            Messages = { new TicketMessage { Author = MessageAuthor.Customer, Status = MessageStatus.Received, Body = "E-512" } }
-        };
-        db.Tickets.Add(otherTicket);
-        await db.SaveChangesAsync(Cancel);
-        (await host.PostRunAsync(otherTicket.Id)).EnsureSuccessStatusCode();
-        var second = (await host.GetProposalsAsync()).Single(p => p.Id != first.Id);
+        var second = await AddProposalForSameDeviceAsync(host, first);
 
         // While the first is Executing, the second cannot even start.
         await db.ProposedActions.Where(a => a.Id == first.Id).ExecuteUpdateAsync(s => s
@@ -165,6 +156,58 @@ public class ProposalDecisionTests(PostgresFixture postgres)
         Assert.Single(proposals, p => p.Status is ProposedActionStatus.Pending or ProposedActionStatus.Failed);
         var device = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == first.DeviceId, Cancel);
         Assert.Single(JsonNode.Parse(device.SimulatedStatus)!["reset_keys"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task An_unknown_reset_blocks_approvals_for_the_same_device_but_not_rejections()
+    {
+        // The fake gateway does not change the device, so the rules alone would allow the second reset.
+        var gateway = new FakeDeviceGateway { OnReset = _ => throw new TimeoutException() };
+        var (host, _, first) = await PauseAsync(
+            gateway, Reply(Call("GetDeviceStatus")), Reply(Call("ResetDevice", Reset)), Reply(Call("Escalate", Escalation)));
+        await using var hostLifetime = host;
+        var second = await AddProposalForSameDeviceAsync(host, first);
+        await host.ApproveAsync(first.Id);
+
+        var approval = await host.ApproveAsync(second.Id);
+
+        Assert.Single(gateway.Calls);
+        Assert.Null(approval.Run);
+        Assert.Contains("may have happened. Check the device first", approval.Refusal);
+        var statuses = (await host.GetProposalsAsync()).ToDictionary(p => p.Id, p => p.Status);
+        Assert.Equal(
+            (ProposedActionStatus.Unknown, ProposedActionStatus.Pending), (statuses[first.Id], statuses[second.Id]));
+
+        var rejection = await host.RejectAsync(second.Id);
+
+        Assert.Equal("Not covered.", rejection.Run!.EscalationReason);
+        Assert.Single(gateway.Calls);
+    }
+
+    [Fact]
+    public async Task Approving_works_again_25_hours_after_the_unknown_reset()
+    {
+        var gateway = new FakeDeviceGateway { OnReset = _ => throw new TimeoutException() };
+        var (host, _, first) = await PauseAsync(
+            gateway, Reply(Call("GetDeviceStatus")), Reply(Call("ResetDevice", Reset)), Reply(Call("Escalate", Escalation)));
+        await using var hostLifetime = host;
+        var second = await AddProposalForSameDeviceAsync(host, first);
+        await host.ApproveAsync(first.Id);
+        gateway.OnReset = _ => Task.FromResult(new ResetResult(ResetOutcome.Succeeded));
+
+        await SetDecidedAtAsync(DateTimeOffset.UtcNow.AddHours(-25).AddMinutes(1));
+        Assert.NotNull((await host.ApproveAsync(second.Id)).Refusal);
+        await SetDecidedAtAsync(DateTimeOffset.UtcNow.AddHours(-25).AddMinutes(-1));
+        Assert.Null((await host.ApproveAsync(second.Id)).Refusal);
+
+        Assert.Equal([first.Id, second.Id], gateway.Calls.Select(c => c.Key));
+
+        async Task SetDecidedAtAsync(DateTimeOffset time)
+        {
+            await using var db = PostgresFixture.CreateContext(host.Database);
+            await db.ProposedActions.Where(a => a.Id == first.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.DecidedAt, time), Cancel);
+        }
     }
 
     [Fact]
@@ -380,6 +423,22 @@ public class ProposalDecisionTests(PostgresFixture postgres)
     private Task<(AgentTestHost Host, ScriptedChatClient Chat, ProposedAction Proposal)> PauseAsync(
         IDeviceGateway? gateway, params Func<ChatResponse>[] script) =>
         AgentTestHost.StartPausedAsync(postgres, gateway, script);
+
+    /// <summary>A second ticket whose run also waits for approval. Uses the next two responses of the script.</summary>
+    private static async Task<ProposedAction> AddProposalForSameDeviceAsync(AgentTestHost host, ProposedAction first)
+    {
+        await using var db = PostgresFixture.CreateContext(host.Database);
+        var otherTicket = new Ticket
+        {
+            Subject = "Again", CustomerEmail = AgentTestHost.CustomerEmail, DeviceId = first.DeviceId,
+            DeviceModelId = await db.Devices.Where(d => d.Id == first.DeviceId).Select(d => d.DeviceModelId).SingleAsync(Cancel),
+            Messages = { new TicketMessage { Author = MessageAuthor.Customer, Status = MessageStatus.Received, Body = "E-512" } }
+        };
+        db.Tickets.Add(otherTicket);
+        await db.SaveChangesAsync(Cancel);
+        (await host.PostRunAsync(otherTicket.Id)).EnsureSuccessStatusCode();
+        return (await host.GetProposalsAsync()).Single(p => p.Id != first.Id);
+    }
 
     private static async Task AssertEscalatedWithoutModelAsync(
         AgentTestHost host, ScriptedChatClient chat, ProposedActionStatus status, string reason)

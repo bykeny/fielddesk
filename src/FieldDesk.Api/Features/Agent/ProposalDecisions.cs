@@ -21,6 +21,12 @@ public class ProposalDecisions(
 {
     public const string ExpiredResult = "The proposal expired before anyone decided.";
 
+    /// <summary>
+    /// How long a reset with an unknown result blocks other resets of the device. Every proposal from before that result
+    /// has expired by then. The extra hour covers one that was made while the gateway was still working.
+    /// </summary>
+    private static readonly TimeSpan UnknownResetBlock = AgentTools.ProposalLifetime + TimeSpan.FromHours(1);
+
     /// <summary>After this the result is unknown, because the device may still have been reset.</summary>
     public TimeSpan GatewayTimeLimit { get; set; } = TimeSpan.FromSeconds(30);
 
@@ -90,12 +96,16 @@ public class ProposalDecisions(
         await using var transaction = await db.Database.BeginTransactionAsync();
         // Two tickets can have a proposal for the same device. The lock makes their claims wait for each other, so the
         // second one sees that the first is Executing. It ends with this transaction, before the gateway needs the row.
+        // An Unknown reset blocks too, because the device data may not show yet that it happened.
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM devices WHERE id = {proposal.DeviceId} FOR UPDATE");
         var now = DateTimeOffset.UtcNow;
+        var blockedSince = now - UnknownResetBlock;
         var changed = await db.ProposedActions
             .Where(a => a.Id == proposal.Id && a.Status == ProposedActionStatus.Pending && a.ExpiresAt > now
                 && !db.ProposedActions.Any(
-                    other => other.DeviceId == a.DeviceId && other.Status == ProposedActionStatus.Executing))
+                    other => other.DeviceId == a.DeviceId
+                        && (other.Status == ProposedActionStatus.Executing
+                            || (other.Status == ProposedActionStatus.Unknown && other.DecidedAt > blockedSince))))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(a => a.Status, ProposedActionStatus.Executing)
                 .SetProperty(a => a.DecidedBy, settings.SupportAgentName)
@@ -116,6 +126,15 @@ public class ProposalDecisions(
 
         if (proposal.ExpiresAt > DateTimeOffset.UtcNow)
         {
+            var blockedSince = DateTimeOffset.UtcNow - UnknownResetBlock;
+            if (await db.ProposedActions.AnyAsync(a => a.DeviceId == proposal.DeviceId
+                && a.Status == ProposedActionStatus.Unknown && a.DecidedAt > blockedSince))
+            {
+                return new DecisionResult(
+                    null, "An earlier reset of this device may have happened. Check the device first. "
+                    + "This proposal can still be rejected.");
+            }
+
             return new DecisionResult(
                 null, "Another reset of this device is not finished. Try again later, or restart the API if it was interrupted.");
         }

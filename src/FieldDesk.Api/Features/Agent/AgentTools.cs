@@ -14,7 +14,7 @@ namespace FieldDesk.Api.Features.Agent;
 public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSettings settings)
 {
     private const string SourceKeysProperty = "source_keys";
-    private static readonly TimeSpan ProposalLifetime = TimeSpan.FromHours(24);
+    public static readonly TimeSpan ProposalLifetime = TimeSpan.FromHours(24);
 
     /// <summary>For everything that the model reads as a tool result.</summary>
     public static readonly JsonSerializerOptions JsonOptions = new()

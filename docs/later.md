@@ -32,6 +32,8 @@ Ideas and known issues that are outside the current milestone.
 - If the database answer is lost while a decision is saved, the request fails and the ticket waits for the next API start,
   which escalates it. A check while the API is running would find it sooner.
 - An expired proposal is only escalated when somebody tries to decide on it, or at the next API start.
+- After a reset with an unknown result, approvals for the same device are blocked for 25 hours. Let a human record that
+  the device was checked, which ends the block early.
 - Restoring the devices also deletes the idempotency keys of the simulated gateway, because they are in the same column.
 
 ## Manuals
