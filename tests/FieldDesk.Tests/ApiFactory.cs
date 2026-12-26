@@ -1,12 +1,19 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FieldDesk.Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace FieldDesk.Tests;
 
-/// <summary>Runs the real API in memory against the given database.</summary>
-public sealed class ApiFactory(string connectionString, string environment = "Development")
+/// <summary>Runs the real API in memory against the given database. With a chat client, the agent can run too.</summary>
+public sealed class ApiFactory(string connectionString, string environment = "Development", IChatClient? chat = null,
+    IInterceptor? interceptor = null)
     : WebApplicationFactory<Program>
 {
     /// <summary>Reads responses the way the API writes them, with enums as text.</summary>
@@ -19,5 +26,19 @@ public sealed class ApiFactory(string connectionString, string environment = "De
     {
         builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:Default", connectionString);
+        // Development loads the developer's user secrets. Without this, tests could call Gemini with a real key.
+        builder.UseSetting("Gemini:ApiKey", "");
+        if (interceptor is not null)
+        {
+            builder.ConfigureTestServices(services => services
+                .ConfigureDbContext<FieldDeskDbContext>(options => options.AddInterceptors(interceptor)));
+        }
+
+        if (chat is not null)
+        {
+            builder.ConfigureTestServices(services => services
+                .AddSingleton(chat)
+                .AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(new FakeEmbeddings()));
+        }
     }
 }

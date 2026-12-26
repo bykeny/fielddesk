@@ -104,9 +104,9 @@ public static class TicketEndpoints
                     : new DeviceSummary(
                         t.Device.Serial, t.Device.Label, t.Device.DeviceModel.Name, t.Device.FirmwareVersion,
                         t.Device.BatteryPercent, t.Device.LastErrorCode, t.Device.LastSeenAt),
-                t.Messages
+                t.Messages.AsQueryable()
                     .OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
-                    .Select(m => new TicketMessageDto(m.Id, m.Author, m.Status, m.Body, m.CreatedAt))
+                    .Select(TicketMessageDto.FromMessage)
                     .ToList()))
             .SingleOrDefaultAsync(cancellationToken);
 

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Linq.Expressions;
 using FieldDesk.Api.Data;
 
 namespace FieldDesk.Api.Features.Tickets;
@@ -51,4 +52,17 @@ public record DeviceSummary(
     DateTimeOffset? LastSeenAt);
 
 public record TicketMessageDto(
-    Guid Id, MessageAuthor Author, MessageStatus Status, string Body, DateTimeOffset CreatedAt);
+    Guid Id,
+    MessageAuthor Author,
+    MessageStatus Status,
+    string Body,
+    DateTimeOffset CreatedAt,
+    List<CitationDto> Citations)
+{
+    /// <summary>An expression, so that EF Core can translate it to SQL.</summary>
+    public static readonly Expression<Func<TicketMessage, TicketMessageDto>> FromMessage = m => new TicketMessageDto(
+        m.Id, m.Author, m.Status, m.Body, m.CreatedAt,
+        m.Citations.OrderBy(c => c.Id).Select(c => new CitationDto(c.SourceKey, c.QuotedText)).ToList());
+}
+
+public record CitationDto(string SourceKey, string QuotedText);

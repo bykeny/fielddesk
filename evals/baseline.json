@@ -1,4 +1,16 @@
 {
+  "agent": {
+    "tpx2-e101-truck-low-voltage": true,
+    "tpx2-e204-after-sim-swap": true,
+    "tpx2-e512-two-failed-syncs": true,
+    "tpx2-e777-undocumented": true,
+    "tpx2-moving-but-parked": true,
+    "tpx2-offline-after-ferry": true,
+    "tpx2-parked-overnight-no-lights": false,
+    "tpx2-tachograph-question": true,
+    "tpx2-two-blue-blinks": true,
+    "tpx2-vague-not-working": true
+  },
   "retrieval": {
     "tpx2-e101-truck-low-voltage": true,
     "tpx2-e204-after-sim-swap": true,

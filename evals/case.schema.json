@@ -99,14 +99,16 @@
                 "installation",
                 "data_sync",
                 "other"
-              ]
+              ],
+              "description": "power: vehicle supply, fuse, or backup battery. connectivity: SIM, mobile network, data connection, or a device that appears offline. gnss: satellite position. sensor: a fault in a sensor inside the device. installation: mounting, or the wiring of input signals such as ignition. data_sync: stored records that do not upload. other: none of these, or not enough information."
             },
             "urgency": {
               "enum": [
                 "low",
                 "normal",
                 "high"
-              ]
+              ],
+              "description": "Judge by the facts, not by how urgent the customer sounds. high: a safety risk, or no new data has reached the portal for more than a day, including records that are stuck on the device. normal: any other fault or possible fault, or not enough information to tell. low: nothing is wrong, or it is a general question."
             },
             "device_model": {
               "enum": [

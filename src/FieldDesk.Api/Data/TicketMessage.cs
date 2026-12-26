@@ -4,6 +4,11 @@ public class TicketMessage
 {
     public Guid Id { get; set; }
     public Guid TicketId { get; set; }
+
+    /// <summary>The run that wrote this message. Null for messages from people.</summary>
+    public Guid? AgentRunId { get; set; }
+    public AgentRun? AgentRun { get; set; }
+
     public MessageAuthor Author { get; set; }
     public MessageStatus Status { get; set; }
     public required string Body { get; set; }
@@ -12,6 +17,7 @@ public class TicketMessage
     public string? AiBody { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+    public List<MessageCitation> Citations { get; } = [];
 }
 
 public enum MessageAuthor

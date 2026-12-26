@@ -42,6 +42,12 @@ services:
     build: .
     environment:
       ConnectionStrings__Default: *connection
+      # Optional, from .env. Without it, only the agent endpoint returns 503.
+      Gemini__ApiKey: ${GEMINI_API_KEY:-}
+      Embeddings__CachePath: /data/embeddings.json
+    volumes:
+      # Only hashes and vectors. It saves a request for tickets whose text is already embedded.
+      - ./seed/embeddings.json:/data/embeddings.json:ro
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

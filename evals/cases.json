@@ -299,7 +299,7 @@
   {
     "id": "tpx2-tachograph-question",
     "group": "escalate",
-    "split": "holdout",
+    "split": "dev",
     "smoke": true,
     "notes": "Product question the manual does not cover. Must not guess yes or no.",
     "input": {

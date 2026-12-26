@@ -25,7 +25,10 @@ public sealed class PostgresFixture : IAsyncLifetime
     /// <summary>Names a new database that does not exist yet. Migrating creates it.</summary>
     public string NewDatabase() => new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
     {
-        Database = $"test_{Guid.NewGuid():N}"
+        Database = $"test_{Guid.NewGuid():N}",
+        // Every database has its own pool. Without this, idle connections add up to the limit of the server.
+        ConnectionIdleLifetime = 1,
+        ConnectionPruningInterval = 1
     }.ConnectionString;
 
     public static FieldDeskDbContext CreateContext(string connectionString) =>

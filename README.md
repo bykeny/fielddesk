@@ -4,8 +4,9 @@ FieldDesk is a portfolio project: a support inbox for a company that sells hardw
 The goal is an AI agent that drafts replies from the product manuals for a human to approve.
 
 **Today it has** an ASP.NET Core API, a PostgreSQL database with sample devices and tickets, and a search
-over the product manual that is measured with labelled tickets. No AI writes replies yet, and the search has
-no endpoint yet.
+over the product manual that is measured with labelled tickets. An AI agent reads a ticket, checks the device, searches
+the manual, and ends with a cited draft, a question to the customer, a proposed device reset, or an escalation.
+Nothing is sent and no device is reset: approving is not built yet.
 
 ## Run it
 
@@ -24,8 +25,10 @@ This is harmless: EF Core looks for its history table before creating it.
 |---|---|
 | `GET /health` | 200 if the database is reachable, otherwise 503 |
 | `GET /tickets?status=&page=&pageSize=` | Lists tickets, newest first |
-| `GET /tickets/{id}` | One ticket with its device and messages |
+| `GET /tickets/{id}` | One ticket with its device, messages and their citations |
 | `POST /tickets` | Creates a ticket from `subject`, `body`, `customerEmail` and optional `deviceSerial` |
+| `POST /tickets/{id}/agent-runs` | Runs the agent on a `New` ticket and returns the run. 503 without a Gemini key |
+| `GET /agent-runs/{id}` | One run with its tool calls, draft, escalation reason or proposal |
 
 ## Develop
 
@@ -42,6 +45,24 @@ dotnet run --project src/FieldDesk.Api
 - Seeding only adds missing rows, except that a changed manual gets new chunks. To apply changes to existing entries in `seed/devices.json` or
   `evals/cases.json`, run `docker compose down -v` first. **This deletes the local database**,
   including tickets you created.
+
+## Agent
+
+The agent uses `gemini-3.5-flash-lite` and needs your own Gemini API key. **Ticket text is sent to Google, so use
+fictional data only.** Everything else works without a key.
+
+- **Docker:** copy `.env.example` to `.env`, fill in the key, and start Compose again.
+- **`dotnet run`:** `dotnet user-secrets set "Gemini:ApiKey" "<your key>" --project src/FieldDesk.Api`
+
+Then run it on a ticket with the ID from `GET /tickets`:
+
+```
+curl -X POST http://localhost:8080/tickets/<id>/agent-runs
+```
+
+One run makes at most 8 model requests. The rules that matter are in code, not only in the prompt: tools always use the
+ticket's own device, a draft can only cite sections the agent has read, and a reset is only proposed if the device data
+allows it.
 
 ## Search
 
@@ -71,6 +92,19 @@ python evals/eval_gate.py --suite retrieval --cases evals/cases.json --results o
 ```
 
 CI runs the same two commands.
+
+## Agent eval
+
+This runs the agent on the 10 smoke tickets and checks how each one ends. It uses your key and at most 80 model
+requests, so CI does not run it. It creates a temporary ticket for each case and deletes it afterwards. Don't start the
+API while it runs.
+
+```
+dotnet run --project src/FieldDesk.Api -- eval --suite smoke --out out/results.json
+python evals/eval_gate.py --suite smoke --cases evals/cases.json --results out/results.json --thresholds evals/thresholds.json --baseline evals/baseline.json
+```
+
+Add `--case <id>` to run one case. `out/traces.json` shows the steps of every case.
 
 ## Test
 
