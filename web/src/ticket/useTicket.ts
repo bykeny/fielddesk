@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { getRun, getTicket, type AgentRun, type ApiError, type TicketDetails } from '../api/client';
-import { perform, type Decision, type Settled } from './decisions';
+import { mayStillArrive, perform, type Decision, type Settled } from './decisions';
 
 export interface TicketView {
   ticket: TicketDetails;
@@ -14,9 +14,10 @@ const isChanging = ({ ticket, run }: TicketView) =>
 
 /**
  * Loads the ticket with its latest run. Both are one query, so the screen never mixes an old run with a new ticket.
- * As long as the state is older than decidedAt, it is loaded again and again. Only reading is repeated, never a decision.
+ * As long as the state can't say what became of the last decision, it is loaded again and again. Only reading is repeated,
+ * never a decision.
  */
-export function useTicket(id: string, isDeciding: boolean, decidedAt: number) {
+export function useTicket(id: string, isDeciding: boolean, settled: Settled | null) {
   return useQuery({
     queryKey: ['ticket', id],
     queryFn: async (): Promise<TicketView> => {
@@ -24,7 +25,12 @@ export function useTicket(id: string, isDeciding: boolean, decidedAt: number) {
       return { ticket, run: ticket.latestRunId ? await getRun(ticket.latestRunId) : null };
     },
     refetchInterval: query => {
-      if (query.state.data && (isChanging(query.state.data) || query.state.dataUpdatedAt < decidedAt)) {
+      const { data, dataUpdatedAt } = query.state;
+      if (data && settled && mayStillArrive(settled, data, dataUpdatedAt)) {
+        return 1000;
+      }
+
+      if (data && (isChanging(data) || (settled && dataUpdatedAt < settled.at))) {
         return 3000;
       }
 
@@ -38,7 +44,7 @@ export function useTicket(id: string, isDeciding: boolean, decidedAt: number) {
  * Sends one decision at a time. Pending until the ticket was loaded again, so a result is always shown with the state
  * after it. A decision is never repeated automatically.
  */
-export function useDecisions(ticketId: string) {
+export function useDecisions(ticketId: string, onFailed: (decision: Decision) => void) {
   const queryClient = useQueryClient();
   // A button is only disabled after the next render. Until then, a double click would send a second request.
   const isSending = useRef(false);
@@ -51,6 +57,10 @@ export function useDecisions(ticketId: string) {
         queryClient.invalidateQueries({ queryKey: ['ticket', ticketId] }),
         queryClient.invalidateQueries({ queryKey: ['tickets'] }),
       ]);
+      if (error) {
+        onFailed(decision);
+      }
+
       isSending.current = false;
       setSettled({ decision, error: error as ApiError | null, at });
     },

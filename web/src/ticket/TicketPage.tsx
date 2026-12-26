@@ -8,7 +8,7 @@ import { Text } from '../Text';
 import { useNow } from '../useNow';
 import { ActionBar } from './ActionBar';
 import { AgentSteps } from './AgentSteps';
-import { describeOutcome } from './decisions';
+import { describeCheck, describeOutcome, mayStillArrive } from './decisions';
 import { emptyForms, findUnsentTexts, type ChangeForms, type Forms, type UnsentText } from './forms';
 import { ManualSection, sectionName } from './ManualSection';
 import { isQuestion, MessageRecord, messageTitle } from './MessageRecord';
@@ -26,11 +26,16 @@ import { useDecisions, useTicket, type TicketView } from './useTicket';
 import { Wires } from './Wires';
 
 export function TicketPage({ id }: { id: string }) {
-  const { decide, pending, settled } = useDecisions(id);
-  const { data: view, dataUpdatedAt, error, isPending, refetch } = useTicket(id, pending !== null, settled?.at ?? 0);
-  const now = useNow();
   const [forms, setForms] = useState<Forms>(emptyForms);
   const change: ChangeForms = part => setForms(current => ({ ...current, ...part }));
+  const { decide, pending, settled } = useDecisions(id, decision => {
+    // A new approval needs a new confirmation.
+    if (decision.type === 'approveReset') {
+      change({ consentFor: null });
+    }
+  });
+  const { data: view, dataUpdatedAt, error, isPending, refetch } = useTicket(id, pending !== null, settled);
+  const now = useNow();
   const unsent = view ? findUnsentTexts(forms, view) : [];
   useLeaveGuard(unsent.length > 0);
   const message = view ? currentMessage(view.ticket) : null;
@@ -61,8 +66,15 @@ export function TicketPage({ id }: { id: string }) {
   const { ticket } = view;
   // Only a state that was loaded after the decision can say what really happened.
   const isCurrent = !settled || dataUpdatedAt >= settled.at;
-  const outcome = settled && describeOutcome(settled, isCurrent ? view : null);
-  const form = <TicketForm view={view} message={message} now={now} forms={forms} onChange={change} disabled={pending !== null} />;
+  const isChecking = isCurrent && settled !== null && mayStillArrive(settled, view, dataUpdatedAt);
+  const outcome = settled && (isChecking && settled.error
+    ? describeCheck(settled.error)
+    : describeOutcome(settled, isCurrent ? view : null));
+  const form = (
+    <TicketForm
+      view={view} message={message} now={now} forms={forms} onChange={change} disabled={pending !== null || isChecking}
+    />
+  );
   return (
     <TermProvider terms={terms}>
       <title>{`${ticket.subject}, FieldDesk`}</title>
@@ -79,7 +91,7 @@ export function TicketPage({ id }: { id: string }) {
       {outcome && (
         <div className={styles.message}>
           {/* The key moves the focus to the result again when the real state is known. */}
-          <OutcomeNotice key={String(isCurrent)} title={outcome.title} isProblem={outcome.isProblem}>
+          <OutcomeNotice key={`${isCurrent} ${isChecking}`} title={outcome.title} isProblem={outcome.isProblem}>
             {outcome.text && <p>{outcome.text}</p>}
             {!isCurrent && <button onClick={() => void refetch()}>Load now</button>}
           </OutcomeNotice>
@@ -108,7 +120,7 @@ export function TicketPage({ id }: { id: string }) {
 
       <ActionBar
         view={view} message={message} now={now} forms={forms} onChange={change}
-        decide={decide} pending={pending} canDecide={isCurrent}
+        decide={decide} pending={pending} canDecide={isCurrent && !isChecking}
       />
     </TermProvider>
   );

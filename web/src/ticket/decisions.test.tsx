@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +6,10 @@ import { EXPIRED_NOTE } from './decisions';
 import { doubleClick, draft, makeState, markSent, proposal, question, serve, server, show, useFakeApi, type State } from './fakeApi';
 
 useFakeApi();
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 const button = (name: string | RegExp) => screen.findByRole('button', { name });
 // A number and its unit are joined by a non-breaking space.
@@ -66,33 +69,33 @@ describe('a reset', () => {
     expect(posts).toEqual([{ path: '/proposed-actions/p1/approve', body: '{"customerAcceptedDataLoss":true}' }]);
   });
 
-  it('shows each rule with its value, and cannot be approved if one is not met', async () => {
-    const rules = [proposal.rules[0]!, { requirement: 'at least 2 failed syncs', isMet: false, actual: '0' }, { requirement: 'main power', isMet: false, actual: null }];
+  it('that is not possible any more shows why, and offers no approval', async () => {
+    const rules = [proposal.rules[0]!, { sentence: 'At least 2 syncs have failed', isMet: false, actual: '0' }, { sentence: 'The tracker runs on main power', isMet: false, actual: null }];
     serve(makeState('AwaitingApproval', { proposal: { ...proposal, rules } }));
     show();
 
     const list = await screen.findByRole('list', { name: /^Rules for a reset/ });
     expect(within(list).getAllByRole('listitem').map(item => item.textContent)).toEqual([
-      'Last error E-512: Met, E-512',
-      'At least 2 failed syncs: Not met, 0',
-      'Main power: Not met, not reported',
-      'The customer accepted losing 2,610\u00a0records: You confirm this',
+      'The last error is E-512: Met, E-512',
+      'At least 2 syncs have failed: Not met, 0',
+      'The tracker runs on main power: Not met, not reported',
     ]);
-    expect(screen.getByText('Approving will not reset the tracker')).toBeVisible();
-    expect(await button(APPROVE)).toBeDisabled();
-    expect(await button('Reject with a note')).toBeEnabled();
+    expect(screen.getByRole('heading', { name: 'Truck 9 can’t be reset now' })).toBeVisible();
+    expect(screen.getByText(/the tracker has changed since then/)).toBeVisible();
+    expect(screen.queryByText(/records/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Reject with a note']);
   });
 
   it('needs a new confirmation if the number of records changes', async () => {
     const state = makeState('AwaitingApproval', { proposal });
-    serve(state, current => {
-      setProposal(current, { unsentRecords: 2700 });
-      return refuse(409, 'Another reset of this device is not finished.')();
-    });
+    serve(state);
     show();
-
     await userEvent.click(await screen.findByRole('checkbox', { name: CONSENT }));
-    await userEvent.click(await button(APPROVE));
+
+    // The person comes back to the tab, and the ticket is loaded again.
+    setProposal(state, { unsentRecords: 2700 });
+    act(() => { window.dispatchEvent(new Event('visibilitychange')); });
 
     expect(await screen.findByRole('checkbox', { name: 'The customer accepted losing 2,700\u00a0records' })).not.toBeChecked();
     expect(await button('Reset Truck 9 and delete 2,700\u00a0records')).toBeDisabled();
@@ -121,15 +124,56 @@ describe('a reset', () => {
     expect(posts).toHaveLength(1);
   });
 
-  it('says so if a lost approval never arrived, and lets the person decide again', async () => {
+  it('is checked for about 15 seconds after a lost approval, before the screen says that it did not arrive', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const posts = serve(makeState('AwaitingApproval', { proposal }), () => HttpResponse.error());
     show();
+    fireEvent.click(await screen.findByRole('checkbox', { name: CONSENT }));
+    fireEvent.click(await button(APPROVE));
 
-    await userEvent.click(await screen.findByRole('checkbox', { name: CONSENT }));
-    await userEvent.click(await button(APPROVE));
+    expect((await screen.findByText('Checking whether your approval arrived.')).parentElement).toHaveFocus();
+    await act(() => vi.advanceTimersByTimeAsync(12_000));
+    expect(screen.getByText('Checking whether your approval arrived.')).toBeVisible();
+    expect(await button(APPROVE)).toBeDisabled();
+    expect(await button('Reject with a note')).toBeDisabled();
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+    expect(screen.queryByText(/first confirm/)).not.toBeInTheDocument();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/The reset was not approved.*You can decide again/);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/The reset was not approved.*You can decide again/);
+    expect(alert).toHaveFocus();
+    // A second approval needs a second confirmation.
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(await button(APPROVE)).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox'));
     expect(await button(APPROVE)).toBeEnabled();
+    expect(posts).toHaveLength(1);
+  });
+
+  it('that arrives late is found while checking, and is not sent again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const state = makeState('AwaitingApproval', { proposal });
+    const posts = serve(state, () => HttpResponse.error());
+    show();
+    fireEvent.click(await screen.findByRole('checkbox', { name: CONSENT }));
+    fireEvent.click(await button(APPROVE));
+    await screen.findByText('Checking whether your approval arrived.');
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Only now does the server get to the request.
+    setProposal(state, { status: 'Executing', rules: [], decidedBy: 'Support agent' });
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect((await screen.findByText('Truck 9 is being reset.')).parentElement).toHaveTextContent('the decision did arrive');
+    expect(screen.queryByRole('button', { name: APPROVE })).not.toBeInTheDocument();
+
+    setProposal(state, { status: 'Succeeded', result: 'Reset done. 2610 unsent records were deleted.' });
+    state.ticket = { ...state.ticket, status: 'DraftReady', messages: [...state.ticket.messages, draft] };
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    expect(await screen.findByText('Truck 9 was reset.')).toBeVisible();
+    // The same format as everywhere else, although the API's text has a plain number.
+    expect(document.body).toHaveTextContent('2,610 unsent records were deleted.');
     expect(posts).toHaveLength(1);
   });
 
@@ -315,7 +359,8 @@ it('shows the message of a 503', async () => {
   await userEvent.click(await button(APPROVE));
 
   expect(await screen.findByRole('alert')).toHaveTextContent('The agent needs a Gemini API key.');
-  expect(await button(APPROVE)).toBeEnabled();
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(await button(APPROVE)).toBeDisabled();
 });
 
 it('shows HTML in a ticket as text', async () => {

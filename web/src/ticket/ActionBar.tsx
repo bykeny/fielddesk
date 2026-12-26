@@ -33,7 +33,7 @@ export function ActionBar(props: Props) {
     <div className={styles.actions}>
       {actions?.buttons}
       <span className="note" role="status">{props.pending && pendingTexts[props.pending.type]}</span>
-      {!props.pending && actions && <span className="note">{actions.hint}</span>}
+      {!props.pending && props.canDecide && actions && <span className="note">{actions.hint}</span>}
     </div>
   );
 }
@@ -166,23 +166,25 @@ function findResetActions({ view: { run }, now, forms, onChange, decide }: Props
     };
   }
 
-  const isAllowed = unmetRules(proposal).length === 0;
+  const reject = <button disabled={disabled} onClick={() => onChange({ isRejectingReset: true })}>Reject with a note</button>;
+  if (unmetRules(proposal).length > 0) {
+    return { buttons: reject, hint: 'A reset is not possible now.' };
+  }
+
   const hasConsent = forms.consentFor === consentKey(proposal);
   return {
     buttons: (
       <>
         <button
           className="delete"
-          disabled={disabled || !isAllowed || !hasConsent}
+          disabled={disabled || !hasConsent}
           onClick={() => decide({ type: 'approveReset', proposalId })}
         >
           Reset {proposal.deviceLabel} and delete {recordsToDelete(proposal)}
         </button>
-        <button disabled={disabled} onClick={() => onChange({ isRejectingReset: true })}>Reject with a note</button>
+        {reject}
       </>
     ),
-    hint: !isAllowed
-      ? 'A rule for a reset is not met.'
-      : hasConsent ? 'This cannot be undone.' : 'To reset, first confirm that the customer accepted the loss.',
+    hint: hasConsent ? 'This cannot be undone.' : 'To reset, first confirm that the customer accepted the loss.',
   };
 }

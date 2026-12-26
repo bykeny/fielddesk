@@ -1,5 +1,5 @@
 import type { Proposal } from '../api/client';
-import { capitalize, formatDateTime, formatDuration, formatRecords } from '../format';
+import { formatDateTime, formatDuration, formatRecordNumbers, formatRecords } from '../format';
 import { Text } from '../Text';
 import type { ChangeForms, Forms } from './forms';
 import styles from './Sheet.module.css';
@@ -38,19 +38,28 @@ export function ResetRequest({ proposal, now, forms, onChange, disabled }: Reque
   }
 
   const hasExpired = isExpired(proposal, now);
-  const unmet = unmetRules(proposal);
+  const isPossible = unmetRules(proposal).length === 0;
   return (
     <>
       <div className={styles.sheet}>
-        <h3>The agent asks to reset {proposal.deviceLabel}</h3>
-        <p>
-          A reset restores the factory settings and permanently deletes{' '}
-          <strong className={styles.deleted}>{recordsToDelete(proposal)}</strong> that {proposal.unsentRecords === 1 ? 'was' : 'were'} not
-          uploaded yet.
-        </p>
+        <h3>{isPossible ? `The agent asks to reset ${proposal.deviceLabel}` : `${proposal.deviceLabel} can’t be reset now`}</h3>
+        {isPossible
+          ? (
+            <p>
+              A reset restores the factory settings and permanently deletes{' '}
+              <strong className={styles.deleted}>{recordsToDelete(proposal)}</strong> that{' '}
+              {proposal.unsentRecords === 1 ? 'was' : 'were'} not uploaded yet.
+            </p>
+          )
+          : (
+            <p>
+              The agent asked for a reset, but the tracker has changed since then and does not meet every rule any more.
+              {!hasExpired && ' Reject the reset with a note that tells the agent what to do instead.'}
+            </p>
+          )}
         <dl className={styles.facts}>
           <dt>Tracker</dt><dd>{proposal.deviceLabel}, <span className="nowrap">{proposal.deviceSerial}</span></dd>
-          <dt>Agent’s reason</dt><dd><Text>{proposal.reason}</Text></dd>
+          <dt>Agent’s reason when it asked</dt><dd><Text>{proposal.reason}</Text></dd>
           <dt>Decide by</dt>
           <dd>
             {formatDateTime(proposal.expiresAt)},{' '}
@@ -66,36 +75,32 @@ export function ResetRequest({ proposal, now, forms, onChange, disabled }: Reque
               <h4 id="reset-rules">Rules for a reset, with the tracker’s current values</h4>
               <ul className={styles.rules} aria-labelledby="reset-rules">
                 {proposal.rules.map(rule => (
-                  <li key={rule.requirement}>
-                    <span><Text>{capitalize(rule.requirement)}</Text>: </span>
+                  <li key={rule.sentence}>
+                    <span><Text>{rule.sentence}</Text><span className={styles.colon}>: </span></span>
                     <span className={rule.isMet ? undefined : styles.unmet}>
                       {rule.isMet ? 'Met' : 'Not met'}, {rule.actual ?? 'not reported'}
                     </span>
                   </li>
                 ))}
-                <li>
-                  {forms.isRejectingReset || unmet.length > 0
-                    ? <span>The customer accepted losing {recordsToDelete(proposal)}: </span>
-                    : (
-                      <label className={styles.consent}>
-                        <input
-                          type="checkbox"
-                          checked={forms.consentFor === consentKey(proposal)}
-                          disabled={disabled}
-                          onChange={event => onChange({ consentFor: event.target.checked ? consentKey(proposal) : null })}
-                        />
-                        <span>The customer accepted losing {recordsToDelete(proposal)}</span>
-                      </label>
-                    )}
-                  <span>You confirm this</span>
-                </li>
+                {isPossible && (
+                  <li>
+                    {forms.isRejectingReset
+                      ? <span>The customer accepted losing {recordsToDelete(proposal)}<span className={styles.colon}>: </span></span>
+                      : (
+                        <label className={styles.consent}>
+                          <input
+                            type="checkbox"
+                            checked={forms.consentFor === consentKey(proposal)}
+                            disabled={disabled}
+                            onChange={event => onChange({ consentFor: event.target.checked ? consentKey(proposal) : null })}
+                          />
+                          <span>The customer accepted losing {recordsToDelete(proposal)}</span>
+                        </label>
+                      )}
+                    <span>You confirm this</span>
+                  </li>
+                )}
               </ul>
-              {unmet.length > 0 && (
-                <p>
-                  <strong>Approving will not reset the tracker</strong>, because not every rule is met any more. Reject the
-                  reset, and tell the agent what to do instead.
-                </p>
-              )}
             </>
           )}
       </div>
@@ -133,7 +138,7 @@ export function ResetRecord({ proposal }: { proposal: Proposal }) {
       <h2>Reset</h2>
       <p>
         {outcomes[proposal.status](proposal)}{proposal.decidedAt && <>, {formatDateTime(proposal.decidedAt)}</>}.
-        {proposal.result && <> <Text>{proposal.result}</Text></>}
+        {proposal.result && <> <Text>{formatRecordNumbers(proposal.result)}</Text></>}
       </p>
       {proposal.decisionNote && <p>Note: “<Text>{proposal.decisionNote}</Text>”</p>}
     </section>

@@ -727,7 +727,7 @@ export interface components {
             note: string;
         };
         ResetRuleResult: {
-            requirement: string;
+            sentence: string;
             isMet: boolean;
             actual: null | string;
         };

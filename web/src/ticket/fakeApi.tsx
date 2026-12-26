@@ -91,8 +91,8 @@ export const proposal: Proposal = {
   id: 'p1', toolName: 'ResetDevice', reason: 'The upload queue is stuck.', status: 'Pending', expiresAt: '2099-01-01T00:00:00Z',
   deviceSerial: 'TPX2-00345', deviceLabel: 'Truck 9', unsentRecords: 2610,
   rules: [
-    { requirement: 'last error E-512', isMet: true, actual: 'E-512' },
-    { requirement: 'at least 2 failed syncs', isMet: true, actual: '2' },
+    { sentence: 'The last error is E-512', isMet: true, actual: 'E-512' },
+    { sentence: 'At least 2 syncs have failed', isMet: true, actual: '2' },
   ],
   decidedBy: null, decidedAt: null, decisionNote: null, result: null,
 };

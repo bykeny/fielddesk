@@ -69,8 +69,11 @@ what is going on, and on the right are the agent's steps. No column is empty.
 
 - The bar holds the buttons and one short note: what follows, or what is still missing. A ticket that needs nobody has no bar.
 - The main button is yellow. The reset button is red and grey until the consent is ticked. The consent is for one number
-  of records, so it is empty again when that number changes.
-- Rules for a reset are "Met" or "Not met" with the tracker's value. The consent is last, as "You confirm this".
+  of records, so it is empty again when that number changes, and after an approval that did not work.
+- Rules for a reset are sentences, such as "The tracker is active", with "Met" or "Not met" and the tracker's value. The
+  consent is last, as "You confirm this".
+- If a rule is not met, there is no number to delete, no consent and no reset button. The sheet says why.
+- After an approval without an answer, the screen checks for about 15 seconds before it says that it did not arrive.
 - While a draft is edited, its field takes the place of the sheet and the wires are hidden. They belong to the AI's text.
 - The result appears below the title, takes the focus and is read aloud. It describes the ticket as it was loaded after
   the decision, never what was expected. As long as it could not be loaded, no further decision is possible.

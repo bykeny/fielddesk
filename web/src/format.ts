@@ -42,4 +42,8 @@ const wholeNumber = new Intl.NumberFormat('en-GB');
 /** For example "2,610 records". */
 export const formatRecords = (value: number) => `${wholeNumber.format(value)}${NBSP}record${value === 1 ? '' : 's'}`;
 
+/** The API's own texts have plain numbers, such as "2610 unsent records". */
+export const formatRecordNumbers = (text: string) =>
+  text.replace(/\d+(?= unsent records?\b)/g, digits => wholeNumber.format(Number(digits)));
+
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

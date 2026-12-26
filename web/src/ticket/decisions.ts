@@ -65,6 +65,25 @@ const failureTitles: Record<Decision['type'], string> = {
 /** Without a proper answer, the server may still have done it. The API only answers 503 before it changes anything. */
 const isUncertain = (error: ApiError) => error.status === null || (error.status >= 500 && error.status !== 503);
 
+/** How long a lost approval may still be on its way before the screen says that it did not arrive. */
+const ARRIVAL_TIME = 15_000;
+
+/**
+ * True while an approval without an answer could still arrive: the proposal looks open, and the last load was too early
+ * to be sure. A reset is the one decision where "not arrived" must not be said too soon.
+ */
+export function mayStillArrive({ decision, error, at }: Settled, { run }: TicketView, loadedAt: number): boolean {
+  return decision.type === 'approveReset' && error !== null && isUncertain(error)
+    && run?.proposal?.id === decision.proposalId && run.proposal.status === 'Pending'
+    && loadedAt < at + ARRIVAL_TIME;
+}
+
+export const describeCheck = (error: ApiError): Outcome => ({
+  title: 'Checking whether your approval arrived.',
+  text: `${describeError(error)} The ticket is being loaded again for about 15 seconds. Until then, nothing else can be decided.`,
+  isProblem: false,
+});
+
 const describeError = (error: ApiError) =>
   error.status === null ? 'The connection was lost before the answer arrived.' : `The server reported an error (${error.status}).`;
 

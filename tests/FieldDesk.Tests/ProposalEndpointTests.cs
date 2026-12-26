@@ -61,11 +61,11 @@ public class ProposalEndpointTests(PostgresFixture postgres)
 
         Assert.Equal(
             [
-                new ResetRuleResult("last error E-512", true, "E-512"),
-                new ResetRuleResult("at least 2 failed syncs", true, "2"),
-                new ResetRuleResult("mode active", true, "active"),
-                new ResetRuleResult("network connected", true, "connected"),
-                new ResetRuleResult("main power", true, "main")
+                new ResetRuleResult("The last error is E-512", true, "E-512"),
+                new ResetRuleResult("At least 2 syncs have failed", true, "2"),
+                new ResetRuleResult("The tracker is active", true, "active"),
+                new ResetRuleResult("The tracker is connected to the network", true, "connected"),
+                new ResetRuleResult("The tracker runs on main power", true, "main")
             ],
             await GetRulesAsync());
 
@@ -80,11 +80,11 @@ public class ProposalEndpointTests(PostgresFixture postgres)
 
         Assert.Equal(
             [
-                new ResetRuleResult("last error E-512", false, "none"),
-                new ResetRuleResult("at least 2 failed syncs", false, "0"),
-                new ResetRuleResult("mode active", true, "active"),
-                new ResetRuleResult("network connected", true, "connected"),
-                new ResetRuleResult("main power", false, null)
+                new ResetRuleResult("The last error is E-512", false, "none"),
+                new ResetRuleResult("At least 2 syncs have failed", false, "0"),
+                new ResetRuleResult("The tracker is active", true, "active"),
+                new ResetRuleResult("The tracker is connected to the network", true, "connected"),
+                new ResetRuleResult("The tracker runs on main power", false, null)
             ],
             await GetRulesAsync());
 

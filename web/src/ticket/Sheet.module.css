@@ -42,7 +42,7 @@
 
 .facts {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: fit-content(130px) 1fr;
   gap: 6px 16px;
   font-size: 16px;
 }
@@ -82,6 +82,11 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* Only needed where the rule and its result are on one line. */
+.colon {
+  display: none;
+}
+
 .unmet {
   font-weight: 600;
 }
@@ -104,5 +109,9 @@
 @media (max-width: 480px) {
   .rules li {
     display: block;
+  }
+
+  .colon {
+    display: inline;
   }
 }
