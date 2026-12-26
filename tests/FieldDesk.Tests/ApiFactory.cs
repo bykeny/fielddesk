@@ -19,5 +19,7 @@ public sealed class ApiFactory(string connectionString, string environment = "De
     {
         builder.UseEnvironment(environment);
         builder.UseSetting("ConnectionStrings:Default", connectionString);
+        // Development loads the developer's user secrets. Without this, tests could call Gemini with a real key.
+        builder.UseSetting("Gemini:ApiKey", "");
     }
 }

@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using FieldDesk.Api.Data;
+using FieldDesk.Api.Features;
 using FieldDesk.Api.Features.Evals;
 using FieldDesk.Api.Features.Knowledge;
 using FieldDesk.Api.Features.Seeding;
@@ -16,9 +17,21 @@ builder.Services.AddScoped<HybridSearch>();
 builder.Services.AddScoped<RetrievalEval>();
 builder.Services.AddSingleton(EmbeddingsCommand.GetOptions);
 builder.Services.AddSingleton(services => EmbeddingCache.Load(services.GetRequiredService<EmbeddingOptions>()));
-// Cache only, even if a key is configured. Only the "embeddings" command calls Gemini.
-builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(services => new CachedEmbeddingGenerator(
-    services.GetRequiredService<EmbeddingCache>(), services.GetRequiredService<EmbeddingOptions>(), inner: null));
+
+// Null without a key, and for the commands that must never call Gemini.
+var gemini = GeminiClient.IsAllowedFor(args) ? GeminiClient.Create(builder.Configuration["Gemini:ApiKey"]) : null;
+builder.Services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(services =>
+{
+    var options = services.GetRequiredService<EmbeddingOptions>();
+    return new CachedEmbeddingGenerator(
+        services.GetRequiredService<EmbeddingCache>(), options,
+        gemini?.AsIEmbeddingGenerator(options.Model, options.Dimensions));
+});
+if (gemini is not null)
+{
+    builder.Services.AddSingleton(gemini.AsIChatClient(
+        builder.Configuration["Agent:Model"] ?? throw new InvalidOperationException("Setting 'Agent:Model' is missing.")));
+}
 
 builder.Services.AddOpenApi();
 builder.Services.AddValidation();

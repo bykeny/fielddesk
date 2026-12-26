@@ -25,6 +25,96 @@ namespace FieldDesk.Api.Data.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("FieldDesk.Api.Data.AgentRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<string>("ChatHistory")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("json")
+                        .HasColumnName("chat_history")
+                        .HasDefaultValueSql("'[]'");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<string>("EscalationReason")
+                        .HasColumnType("text")
+                        .HasColumnName("escalation_reason");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<int>("InputTokens")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("model");
+
+                    b.Property<string>("Outcome")
+                        .HasColumnType("text")
+                        .HasColumnName("outcome");
+
+                    b.Property<int>("OutputTokens")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Running")
+                        .HasColumnName("status");
+
+                    b.Property<int>("StepCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("step_count");
+
+                    b.Property<Guid>("TicketId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ticket_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "TicketId" }, "ux_runs_one_active")
+                        .IsUnique()
+                        .HasFilter("status IN ('Running','AwaitingApproval')");
+
+                    b.ToTable("agent_runs", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_agent_runs_outcome", "outcome IN ('Draft','Clarify','ProposeAction','Escalate')");
+
+                            t.HasCheckConstraint("ck_agent_runs_status", "status IN ('Running','AwaitingApproval','Completed','Escalated','Failed')");
+                        });
+                });
+
             modelBuilder.Entity("FieldDesk.Api.Data.Device", b =>
                 {
                     b.Property<Guid>("Id")
@@ -226,6 +316,118 @@ namespace FieldDesk.Api.Data.Migrations
                     b.ToTable("manual_chunks", (string)null);
                 });
 
+            modelBuilder.Entity("FieldDesk.Api.Data.MessageCitation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("ChunkId")
+                        .HasColumnType("integer")
+                        .HasColumnName("chunk_id");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("QuotedText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("quoted_text");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source_key");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("message_citations", (string)null);
+                });
+
+            modelBuilder.Entity("FieldDesk.Api.Data.ProposedAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<Guid>("AgentRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_run_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("DecidedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecisionNote")
+                        .HasColumnType("text")
+                        .HasColumnName("decision_note");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("text")
+                        .HasColumnName("result");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Pending")
+                        .HasColumnName("status");
+
+                    b.Property<string>("ToolCallId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("tool_call_id");
+
+                    b.Property<string>("ToolName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("tool_name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "CreatedAt" }, "ix_actions_pending")
+                        .HasFilter("status = 'Pending'");
+
+                    b.HasIndex(new[] { "AgentRunId", "ToolCallId" }, "ux_proposed_actions_run_call")
+                        .IsUnique();
+
+                    b.ToTable("proposed_actions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_proposed_actions_decided", "status IN ('Pending','Expired') OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_proposed_actions_status", "status IN ('Pending','Rejected','Expired','Executing','Succeeded','Failed','Unknown')");
+                        });
+                });
+
             modelBuilder.Entity("FieldDesk.Api.Data.Ticket", b =>
                 {
                     b.Property<Guid>("Id")
@@ -292,6 +494,10 @@ namespace FieldDesk.Api.Data.Migrations
                         .HasColumnName("id")
                         .HasDefaultValueSql("gen_random_uuid()");
 
+                    b.Property<Guid?>("AgentRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_run_id");
+
                     b.Property<string>("AiBody")
                         .HasColumnType("text")
                         .HasColumnName("ai_body");
@@ -331,6 +537,17 @@ namespace FieldDesk.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_ticket_messages_status", "status IN ('Received','Draft','Sent','Rejected')");
                         });
+                });
+
+            modelBuilder.Entity("FieldDesk.Api.Data.AgentRun", b =>
+                {
+                    b.HasOne("FieldDesk.Api.Data.Ticket", "Ticket")
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Ticket");
                 });
 
             modelBuilder.Entity("FieldDesk.Api.Data.Device", b =>
@@ -374,6 +591,41 @@ namespace FieldDesk.Api.Data.Migrations
                     b.Navigation("Manual");
                 });
 
+            modelBuilder.Entity("FieldDesk.Api.Data.MessageCitation", b =>
+                {
+                    b.HasOne("FieldDesk.Api.Data.ManualChunk", "Chunk")
+                        .WithMany()
+                        .HasForeignKey("ChunkId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("FieldDesk.Api.Data.TicketMessage", null)
+                        .WithMany("Citations")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Chunk");
+                });
+
+            modelBuilder.Entity("FieldDesk.Api.Data.ProposedAction", b =>
+                {
+                    b.HasOne("FieldDesk.Api.Data.AgentRun", "AgentRun")
+                        .WithMany()
+                        .HasForeignKey("AgentRunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FieldDesk.Api.Data.Device", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("AgentRun");
+
+                    b.Navigation("Device");
+                });
+
             modelBuilder.Entity("FieldDesk.Api.Data.Ticket", b =>
                 {
                     b.HasOne("FieldDesk.Api.Data.Device", "Device")
@@ -393,16 +645,28 @@ namespace FieldDesk.Api.Data.Migrations
 
             modelBuilder.Entity("FieldDesk.Api.Data.TicketMessage", b =>
                 {
+                    b.HasOne("FieldDesk.Api.Data.AgentRun", "AgentRun")
+                        .WithMany()
+                        .HasForeignKey("AgentRunId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("FieldDesk.Api.Data.Ticket", null)
                         .WithMany("Messages")
                         .HasForeignKey("TicketId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("AgentRun");
                 });
 
             modelBuilder.Entity("FieldDesk.Api.Data.Ticket", b =>
                 {
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("FieldDesk.Api.Data.TicketMessage", b =>
+                {
+                    b.Navigation("Citations");
                 });
 #pragma warning restore 612, 618
         }

@@ -70,6 +70,8 @@ CREATE TABLE agent_runs (
     ticket_id      uuid NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
     status         text NOT NULL DEFAULT 'Running' CHECK (status IN
                    ('Running','AwaitingApproval','Completed','Escalated','Failed')),
+    outcome        text CHECK (outcome IN ('Draft','Clarify','ProposeAction','Escalate')), -- null while running or failed
+    escalation_reason text,
     chat_history   json NOT NULL DEFAULT '[]',  -- json, NOT jsonb: key order matters
     step_count     int  NOT NULL DEFAULT 0,
     model          text NOT NULL,
@@ -101,6 +103,7 @@ CREATE TABLE message_citations (
     id          int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     message_id  uuid NOT NULL REFERENCES ticket_messages(id) ON DELETE CASCADE,
     chunk_id    int  REFERENCES manual_chunks(id) ON DELETE SET NULL,
+    source_key  text NOT NULL,                  -- copied, so a citation keeps its key after re-seeding
     quoted_text text NOT NULL                   -- snapshot, survives re-seeding
 );
 

@@ -10,7 +10,10 @@ public class FieldDeskDbContext(DbContextOptions<FieldDeskDbContext> options) : 
     public DbSet<Manual> Manuals => Set<Manual>();
     public DbSet<ManualChunk> ManualChunks => Set<ManualChunk>();
     public DbSet<Ticket> Tickets => Set<Ticket>();
+    public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
     public DbSet<TicketMessage> TicketMessages => Set<TicketMessage>();
+    public DbSet<MessageCitation> MessageCitations => Set<MessageCitation>();
+    public DbSet<ProposedAction> ProposedActions => Set<ProposedAction>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -120,6 +123,40 @@ public class FieldDeskDbContext(DbContextOptions<FieldDeskDbContext> options) : 
             entity.HasIndex(t => new { t.Status, t.CreatedAt }, "ix_tickets_status").IsDescending(false, true);
         });
 
+        modelBuilder.Entity<AgentRun>(entity =>
+        {
+            entity.ToTable("agent_runs", table =>
+            {
+                table.HasCheckConstraint(
+                    "ck_agent_runs_status", "status IN ('Running','AwaitingApproval','Completed','Escalated','Failed')");
+                table.HasCheckConstraint(
+                    "ck_agent_runs_outcome", "outcome IN ('Draft','Clarify','ProposeAction','Escalate')");
+            });
+            entity.Property(r => r.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            entity.Property(r => r.TicketId).HasColumnName("ticket_id");
+            entity.Property(r => r.Status).HasColumnName("status")
+                .HasConversion<string>().HasDefaultValue(AgentRunStatus.Running);
+            entity.Property(r => r.Outcome).HasColumnName("outcome").HasConversion<string>();
+            entity.Property(r => r.EscalationReason).HasColumnName("escalation_reason");
+            // json, not jsonb: jsonb reorders keys, but "$type" must come first when the messages are loaded.
+            entity.Property(r => r.ChatHistory).HasColumnName("chat_history")
+                .HasColumnType("json").HasDefaultValueSql("'[]'");
+            entity.Property(r => r.StepCount).HasColumnName("step_count").HasDefaultValue(0);
+            entity.Property(r => r.Model).HasColumnName("model");
+            entity.Property(r => r.PromptVersion).HasColumnName("prompt_version");
+            entity.Property(r => r.InputTokens).HasColumnName("input_tokens").HasDefaultValue(0);
+            entity.Property(r => r.OutputTokens).HasColumnName("output_tokens").HasDefaultValue(0);
+            entity.Property(r => r.Error).HasColumnName("error");
+            entity.Property(r => r.StartedAt).HasColumnName("started_at").HasDefaultValueSql("now()");
+            entity.Property(r => r.FinishedAt).HasColumnName("finished_at");
+
+            entity.HasOne(r => r.Ticket).WithMany()
+                .HasForeignKey(r => r.TicketId).OnDelete(DeleteBehavior.Cascade);
+            // Only one active run per ticket.
+            entity.HasIndex(r => r.TicketId, "ux_runs_one_active").IsUnique()
+                .HasFilter("status IN ('Running','AwaitingApproval')");
+        });
+
         modelBuilder.Entity<TicketMessage>(entity =>
         {
             entity.ToTable("ticket_messages", table =>
@@ -130,13 +167,65 @@ public class FieldDeskDbContext(DbContextOptions<FieldDeskDbContext> options) : 
             });
             entity.Property(m => m.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
             entity.Property(m => m.TicketId).HasColumnName("ticket_id");
+            entity.Property(m => m.AgentRunId).HasColumnName("agent_run_id");
             entity.Property(m => m.Author).HasColumnName("author").HasConversion<string>();
             entity.Property(m => m.Status).HasColumnName("status").HasConversion<string>();
             entity.Property(m => m.Body).HasColumnName("body");
             entity.Property(m => m.AiBody).HasColumnName("ai_body");
             entity.Property(m => m.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
 
+            entity.HasOne(m => m.AgentRun).WithMany()
+                .HasForeignKey(m => m.AgentRunId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasMany(m => m.Citations).WithOne()
+                .HasForeignKey(c => c.MessageId).OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(m => new { m.TicketId, m.CreatedAt }, "ix_messages_ticket");
+        });
+
+        modelBuilder.Entity<MessageCitation>(entity =>
+        {
+            entity.ToTable("message_citations");
+            entity.Property(c => c.Id).HasColumnName("id").UseIdentityAlwaysColumn();
+            entity.Property(c => c.MessageId).HasColumnName("message_id");
+            entity.Property(c => c.ChunkId).HasColumnName("chunk_id");
+            entity.Property(c => c.SourceKey).HasColumnName("source_key");
+            entity.Property(c => c.QuotedText).HasColumnName("quoted_text");
+
+            entity.HasOne(c => c.Chunk).WithMany()
+                .HasForeignKey(c => c.ChunkId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ProposedAction>(entity =>
+        {
+            entity.ToTable("proposed_actions", table =>
+            {
+                table.HasCheckConstraint(
+                    "ck_proposed_actions_status",
+                    "status IN ('Pending','Rejected','Expired','Executing','Succeeded','Failed','Unknown')");
+                table.HasCheckConstraint(
+                    "ck_proposed_actions_decided",
+                    "status IN ('Pending','Expired') OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)");
+            });
+            entity.Property(a => a.Id).HasColumnName("id").HasDefaultValueSql("gen_random_uuid()");
+            entity.Property(a => a.AgentRunId).HasColumnName("agent_run_id");
+            entity.Property(a => a.DeviceId).HasColumnName("device_id");
+            entity.Property(a => a.ToolCallId).HasColumnName("tool_call_id");
+            entity.Property(a => a.ToolName).HasColumnName("tool_name");
+            entity.Property(a => a.Reason).HasColumnName("reason");
+            entity.Property(a => a.Status).HasColumnName("status")
+                .HasConversion<string>().HasDefaultValue(ProposedActionStatus.Pending);
+            entity.Property(a => a.ExpiresAt).HasColumnName("expires_at");
+            entity.Property(a => a.DecidedBy).HasColumnName("decided_by");
+            entity.Property(a => a.DecidedAt).HasColumnName("decided_at");
+            entity.Property(a => a.DecisionNote).HasColumnName("decision_note");
+            entity.Property(a => a.Result).HasColumnName("result");
+            entity.Property(a => a.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
+
+            entity.HasOne(a => a.AgentRun).WithMany()
+                .HasForeignKey(a => a.AgentRunId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(a => a.Device).WithMany()
+                .HasForeignKey(a => a.DeviceId).OnDelete(DeleteBehavior.NoAction);
+            entity.HasIndex(a => new { a.AgentRunId, a.ToolCallId }, "ux_proposed_actions_run_call").IsUnique();
+            entity.HasIndex(a => a.CreatedAt, "ix_actions_pending").HasFilter("status = 'Pending'");
         });
     }
 }

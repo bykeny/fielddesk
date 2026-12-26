@@ -1,11 +1,10 @@
 using FieldDesk.Api.Features.Seeding;
 using Google.GenAI;
-using Google.GenAI.Types;
 using Microsoft.Extensions.AI;
 
 namespace FieldDesk.Api.Features.Knowledge;
 
-/// <summary>Handles "dotnet run -- embeddings", the only command that calls Gemini and writes the cache file.</summary>
+/// <summary>Handles "dotnet run -- embeddings", the only command that writes the cache file.</summary>
 public static class EmbeddingsCommand
 {
     public static async Task<int> RunAsync(WebApplication app)
@@ -18,7 +17,9 @@ public static class EmbeddingsCommand
 
             var cache = EmbeddingCache.Load(options);
             using var generator = new CachedEmbeddingGenerator(
-                cache, options, CreateGemini(app.Configuration["Gemini:ApiKey"], options));
+                cache, options,
+                GeminiClient.Create(app.Configuration["Gemini:ApiKey"])
+                    ?.AsIEmbeddingGenerator(options.Model, options.Dimensions));
             return await UpdateAsync(cache, generator, GetTexts(manuals, cases), Console.Out, Console.Error);
         }
         catch (Exception exception) when (exception is SeedException or EmbeddingException)
@@ -89,25 +90,5 @@ public static class EmbeddingsCommand
 
         await output.WriteLineAsync($"Added: {added}, kept: {texts.Count - added}, removed: {removed}");
         return 0;
-    }
-
-    private static IEmbeddingGenerator<string, Embedding<float>>? CreateGemini(string? apiKey, EmbeddingOptions options)
-    {
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            return null;
-        }
-
-        // By default the SDK does not retry and has no timeout, so a stalled request would hang forever.
-        var http = new HttpOptions
-        {
-            // Milliseconds, for each attempt.
-            Timeout = 30_000,
-            // Waits of about 10, 20 and 40 seconds outlast a per-minute limit.
-            RetryOptions = new HttpRetryOptions { Attempts = 4, InitialDelay = 10 }
-        };
-        // vertexAI is set here, because otherwise an environment variable could switch it on.
-        return new Client(vertexAI: false, apiKey: apiKey, httpOptions: http)
-            .AsIEmbeddingGenerator(options.Model, options.Dimensions);
     }
 }
