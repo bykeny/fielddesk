@@ -1,8 +1,11 @@
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using FieldDesk.Api.Features.Devices;
 using FieldDesk.Api.Features.Seeding;
 using FieldDesk.Api.Features.Tickets;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace FieldDesk.Tests;
@@ -38,6 +41,30 @@ public class SeedingTests(PostgresFixture postgres)
         await AssertCountsAsync(tickets: 11, messages: 11);
         using var afterSeeding = await client.GetAsync(response.Headers.Location, Cancel);
         afterSeeding.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task Only_seeding_with_reset_devices_restores_a_device_that_was_reset()
+    {
+        await PostgresFixture.SeedAsync(_database);
+        var original = await GetDevicesAsync();
+        var device = original.Single(d => d.Serial == AgentTestHost.ResettableSerial);
+        await using (var api = new ApiFactory(_database))
+        {
+            var gateway = api.Services.GetRequiredService<IDeviceGateway>();
+            await gateway.ResetAsync(device.Id, Guid.NewGuid(), Cancel);
+        }
+
+        var afterReset = await GetDevicesAsync();
+        Assert.NotEqual(original, afterReset);
+
+        await PostgresFixture.SeedAsync(_database);
+        Assert.Equal(afterReset, await GetDevicesAsync());
+
+        await PostgresFixture.SeedAsync(_database, resetDevices: true);
+        // Every column, including the ID, because tickets and proposals point to it.
+        Assert.Equal(original, await GetDevicesAsync());
+        await AssertCountsAsync(tickets: 10, messages: 10);
     }
 
     [Fact]
@@ -170,6 +197,13 @@ public class SeedingTests(PostgresFixture postgres)
         public void Log<TState>(
             LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
+    }
+
+    private async Task<List<(Guid Id, string Serial, string Row)>> GetDevicesAsync()
+    {
+        await using var db = PostgresFixture.CreateContext(_database);
+        var devices = await db.Devices.AsNoTracking().OrderBy(d => d.Serial).ToListAsync(Cancel);
+        return devices.Select(d => (d.Id, d.Serial, JsonSerializer.Serialize(d))).ToList();
     }
 
     private async Task AssertCountsAsync(int tickets, int messages)

@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using FieldDesk.Api.Data;
 using FieldDesk.Api.Features;
 using FieldDesk.Api.Features.Agent;
+using FieldDesk.Api.Features.Devices;
 using FieldDesk.Api.Features.Evals;
 using FieldDesk.Api.Features.Knowledge;
 using FieldDesk.Api.Features.Seeding;
@@ -19,6 +20,7 @@ builder.Services.AddScoped<RetrievalEval>();
 builder.Services.AddScoped<AgentTools>();
 builder.Services.AddScoped<AgentRunner>();
 builder.Services.AddSingleton<AgentEval>();
+builder.Services.AddSingleton<IDeviceGateway, SimulatedDeviceGateway>();
 builder.Services.AddSingleton(EmbeddingsCommand.GetOptions);
 builder.Services.AddSingleton(services => EmbeddingCache.Load(services.GetRequiredService<EmbeddingOptions>()));
 
@@ -52,7 +54,7 @@ var app = builder.Build();
 
 if (args is ["seed", ..])
 {
-    return await SeedCommand.RunAsync(app);
+    return await SeedCommand.RunAsync(app, args);
 }
 
 if (args is ["embeddings", ..])

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FieldDesk.Api.Data;
+using FieldDesk.Api.Features.Devices;
 using FieldDesk.Api.Features.Knowledge;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
@@ -22,9 +23,6 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
 
     /// <summary>Shown to the model, so that it can correct its call.</summary>
     private sealed class ToolException(string message) : Exception(message);
-
-    /// <summary>The part of devices.simulated_status that the reset rules need.</summary>
-    private sealed record DeviceState(string? Mode, string? Network, string? PowerSource, int? FailedSyncs);
 
     /// <summary>Searches for the ticket's device model. The message remembers which sections the model has seen.</summary>
     public async Task<List<SearchResult>> SearchAsync(
@@ -141,7 +139,7 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
         MinutesSinceLastSeen = device.LastSeenAt is { } lastSeen
             ? (int)((settings.DevicesAsOf ?? DateTimeOffset.UtcNow) - lastSeen).TotalMinutes
             : (int?)null,
-        Status = JsonSerializer.Deserialize<JsonElement>(device.SimulatedStatus)
+        Status = SimulatedDeviceGateway.GetReportedStatus(device)
     };
 
     private async Task<object> ProposeResetAsync(
@@ -154,15 +152,10 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
             throw new ToolException("Refused. Call GetDeviceStatus and read its result first.");
         }
 
-        // The customer's consent cannot be checked here. The human who approves the reset decides on it.
         var device = await LoadDeviceAsync(run, cancellationToken);
-        var state = JsonSerializer.Deserialize<DeviceState>(device.SimulatedStatus, JsonOptions)!;
-        if (device.LastErrorCode != "E-512"
-            || state is not { Mode: "active", Network: "connected", PowerSource: "main", FailedSyncs: >= 2 })
+        if (!ResetRules.AreMetBy(device))
         {
-            throw new ToolException(
-                "Refused. A reset needs all of: last error E-512, at least 2 failed syncs, mode active, "
-                + "network connected, main power.");
+            throw new ToolException($"Refused. {ResetRules.Description}");
         }
 
         SetTriage(run.Ticket, call);

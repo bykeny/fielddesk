@@ -2,11 +2,23 @@ using FieldDesk.Api.Features.Knowledge;
 
 namespace FieldDesk.Api.Features.Seeding;
 
-/// <summary>Handles "dotnet run -- seed" and returns the process exit code.</summary>
+/// <summary>Handles "dotnet run -- seed [--reset-devices]" and returns the process exit code.</summary>
 public static class SeedCommand
 {
-    public static async Task<int> RunAsync(WebApplication app)
+    public static async Task<int> RunAsync(WebApplication app, string[] args)
     {
+        bool? resetDevices = args switch
+        {
+            ["seed"] => false,
+            ["seed", "--reset-devices"] => true,
+            _ => null
+        };
+        if (resetDevices is null)
+        {
+            await Console.Error.WriteLineAsync("Usage: seed [--reset-devices]");
+            return 1;
+        }
+
         await using var scope = app.Services.CreateAsyncScope();
         try
         {
@@ -15,7 +27,8 @@ public static class SeedCommand
             await seeder.SeedAsync(
                 GetPath(app.Services, "Seed:DevicesPath"),
                 GetPath(app.Services, "Seed:CasesPath"),
-                GetPath(app.Services, "Seed:ManualsPath"));
+                GetPath(app.Services, "Seed:ManualsPath"),
+                resetDevices.Value);
             return 0;
         }
         catch (Exception exception) when (exception is SeedException or EmbeddingException)
