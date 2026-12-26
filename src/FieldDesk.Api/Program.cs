@@ -84,6 +84,7 @@ app.MapGet("/health", async (FieldDeskDbContext db, CancellationToken cancellati
         ? Results.Ok(new { status = "healthy" })
         : Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
 app.MapTicketEndpoints();
+app.MapReplyEndpoints();
 app.MapAgentEndpoints();
 
 await AgentRecovery.RecoverAsync(app.Services);

@@ -6,8 +6,8 @@ The goal is an AI agent that drafts replies from the product manuals for a human
 **Today it has** an ASP.NET Core API, a PostgreSQL database with sample devices and tickets, and a search
 over the product manual that is measured with labelled tickets. An AI agent reads a ticket, checks the device, searches
 the manual, and ends with a cited draft, a question to the customer, a proposed device reset, or an escalation.
-A human approves or rejects the reset. Then the agent continues and writes the reply. Resets are simulated, and replies are
-not sent yet.
+A human approves or rejects the reset. Then the agent continues and writes the reply. A human sends, edits or rejects
+every draft. Resets and sending are simulated: no email leaves the app.
 
 ## Run it
 
@@ -28,6 +28,9 @@ This is harmless: EF Core looks for its history table before creating it.
 | `GET /tickets?status=&page=&pageSize=` | Lists tickets, newest first |
 | `GET /tickets/{id}` | One ticket with its device, messages and their citations |
 | `POST /tickets` | Creates a ticket from `subject`, `body`, `customerEmail` and optional `deviceSerial` |
+| `POST /messages/{id}/send` | Sends an AI draft, with an optional edited `body`. The ticket becomes `Resolved`, or `AwaitingCustomer` after a question |
+| `POST /messages/{id}/reject` | Rejects an AI draft and escalates the ticket |
+| `POST /tickets/{id}/replies` | Saves a person's reply (`body`) to an `Escalated` ticket and resolves it |
 | `POST /tickets/{id}/agent-runs` | Runs the agent on a `New` ticket and returns the run. 503 without a Gemini key |
 | `GET /agent-runs/{id}` | One run with its tool calls, draft, escalation reason or proposal |
 | `POST /proposed-actions/{id}/approve` | Resets the device and continues the run. Needs `customerAcceptedDataLoss: true`, with an optional `note` |

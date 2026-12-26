@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using FieldDesk.Api.Data;
 using FieldDesk.Api.Features.Tickets;
 using Microsoft.AspNetCore.Http;
@@ -113,6 +114,79 @@ public sealed class TicketEndpointTests(PostgresFixture postgres) : IAsyncLifeti
         var message = Assert.Single(ticket!.Messages);
         Assert.Equal(MessageAuthor.Customer, message.Author);
         Assert.StartsWith("Van 14 has been parked since yesterday.", message.Body);
+    }
+
+    [Fact]
+    public async Task Get_returns_the_operating_values_but_never_the_keys_of_the_gateway()
+    {
+        var id = (await GetListAsync("/tickets")).Items.Single(t => t.DeviceLabel == "Truck 9").Id;
+        const string key = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        await using (var db = PostgresFixture.CreateContext(_database))
+        {
+            // Like SimulatedDeviceGateway after a reset.
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                UPDATE devices SET simulated_status = simulated_status || jsonb_build_object('reset_keys', jsonb_build_array({key}::text))
+                WHERE label = 'Truck 9'
+                """, Cancel);
+        }
+
+        var json = await _client.GetStringAsync($"/tickets/{id}", Cancel);
+
+        var device = JsonSerializer.Deserialize<TicketDetails>(json, ApiFactory.Json)!.Device!;
+        Assert.Equal(new DeviceStatus("active", "on", "main", 27.6m, "connected", 2610, 2), device.Status);
+        // The time from Devices:AsOf, not the time of the request.
+        Assert.Equal(new DateTimeOffset(2026, 12, 21, 7, 0, 0, TimeSpan.Zero), device.AsOf);
+        Assert.DoesNotContain(key, json);
+        Assert.DoesNotContain("reset_keys", json);
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal(
+            ["mode", "ignition", "powerSource", "supplyVoltage", "network", "unsentRecords", "failedSyncs"],
+            document.RootElement.GetProperty("device").GetProperty("status").EnumerateObject().Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task Get_returns_the_latest_run_or_null()
+    {
+        var id = (await GetListAsync("/tickets")).Items[0].Id;
+        Assert.Null((await _client.GetFromJsonAsync<TicketDetails>($"/tickets/{id}", ApiFactory.Json, Cancel))!.LatestRunId);
+        var start = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        AgentRun[] runs = [NewRun(2), NewRun(3), NewRun(1)];
+        await using (var db = PostgresFixture.CreateContext(_database))
+        {
+            db.AgentRuns.AddRange(runs);
+            await db.SaveChangesAsync(Cancel);
+        }
+
+        var ticket = await _client.GetFromJsonAsync<TicketDetails>($"/tickets/{id}", ApiFactory.Json, Cancel);
+
+        Assert.Equal(runs[1].Id, ticket!.LatestRunId);
+
+        AgentRun NewRun(int minute) => new()
+        {
+            TicketId = id, Status = AgentRunStatus.Failed, Model = "test-model", PromptVersion = "1",
+            StartedAt = start.AddMinutes(minute)
+        };
+    }
+
+    [Fact]
+    public async Task Get_returns_the_heading_of_a_citation_until_the_manual_is_replaced()
+    {
+        var id = (await GetListAsync("/tickets")).Items[0].Id;
+        await using var db = PostgresFixture.CreateContext(_database);
+        var chunk = await db.ManualChunks.SingleAsync(c => c.Heading == "E-204: SIM not detected", Cancel);
+        var message = new TicketMessage { TicketId = id, Author = MessageAuthor.Ai, Status = MessageStatus.Draft, Body = "Text" };
+        message.Citations.Add(new MessageCitation { ChunkId = chunk.Id, SourceKey = chunk.SourceKey, QuotedText = chunk.Content });
+        db.TicketMessages.Add(message);
+        await db.SaveChangesAsync(Cancel);
+
+        Assert.Equal(new CitationDto(chunk.SourceKey, chunk.Heading, chunk.Content), await GetCitationAsync());
+        await db.ManualChunks.ExecuteDeleteAsync(Cancel);
+        Assert.Equal(new CitationDto(chunk.SourceKey, null, chunk.Content), await GetCitationAsync());
+
+        async Task<CitationDto> GetCitationAsync() =>
+            (await _client.GetFromJsonAsync<TicketDetails>($"/tickets/{id}", ApiFactory.Json, Cancel))!
+                .Messages.Single(m => m.Author == MessageAuthor.Ai).Citations.Single();
     }
 
     [Fact]

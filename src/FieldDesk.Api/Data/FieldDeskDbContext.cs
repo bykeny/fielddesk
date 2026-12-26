@@ -172,6 +172,8 @@ public class FieldDeskDbContext(DbContextOptions<FieldDeskDbContext> options) : 
             entity.Property(m => m.Status).HasColumnName("status").HasConversion<string>();
             entity.Property(m => m.Body).HasColumnName("body");
             entity.Property(m => m.AiBody).HasColumnName("ai_body");
+            entity.Property(m => m.DecidedBy).HasColumnName("decided_by");
+            entity.Property(m => m.DecidedAt).HasColumnName("decided_at");
             entity.Property(m => m.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
 
             entity.HasOne(m => m.AgentRun).WithMany()

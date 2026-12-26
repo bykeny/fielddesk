@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using FieldDesk.Api.Data;
+using FieldDesk.Api.Features.Agent;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -52,14 +53,14 @@ public static class TicketEndpoints
     }
 
     private static async Task<Results<Ok<TicketDetails>, NotFound>> GetAsync(
-        Guid id, FieldDeskDbContext db, CancellationToken cancellationToken)
+        Guid id, FieldDeskDbContext db, AgentSettings settings, CancellationToken cancellationToken)
     {
-        var ticket = await FindDetailsAsync(db, id, cancellationToken);
+        var ticket = await FindDetailsAsync(db, settings, id, cancellationToken);
         return ticket is null ? TypedResults.NotFound() : TypedResults.Ok(ticket);
     }
 
     private static async Task<Results<Created<TicketDetails>, ValidationProblem>> CreateAsync(
-        CreateTicketRequest request, FieldDeskDbContext db, CancellationToken cancellationToken)
+        CreateTicketRequest request, FieldDeskDbContext db, AgentSettings settings, CancellationToken cancellationToken)
     {
         Device? device = null;
         if (request.DeviceSerial is not null)
@@ -89,26 +90,34 @@ public static class TicketEndpoints
         await db.SaveChangesAsync(cancellationToken);
 
         // Read it back, so POST and GET return exactly the same shape.
-        var details = await FindDetailsAsync(db, ticket.Id, cancellationToken);
+        var details = await FindDetailsAsync(db, settings, ticket.Id, cancellationToken);
         return TypedResults.Created($"/tickets/{ticket.Id}", details);
     }
 
-    private static Task<TicketDetails?> FindDetailsAsync(
-        FieldDeskDbContext db, Guid id, CancellationToken cancellationToken) =>
-        db.Tickets
+    internal static Task<TicketDetails?> FindDetailsAsync(
+        FieldDeskDbContext db, AgentSettings settings, Guid id, CancellationToken cancellationToken)
+    {
+        var asOf = (settings.DevicesAsOf ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        return db.Tickets
             .Where(t => t.Id == id)
             .Select(t => new TicketDetails(
                 t.Id, t.Subject, t.CustomerEmail, t.Status, t.Category, t.Urgency, t.CreatedAt,
+                db.AgentRuns.Where(r => r.TicketId == t.Id)
+                    .OrderByDescending(r => r.StartedAt).ThenBy(r => r.Id)
+                    .Select(r => (Guid?)r.Id)
+                    .FirstOrDefault(),
                 t.Device == null
                     ? null
                     : new DeviceSummary(
                         t.Device.Serial, t.Device.Label, t.Device.DeviceModel.Name, t.Device.FirmwareVersion,
-                        t.Device.BatteryPercent, t.Device.LastErrorCode, t.Device.LastSeenAt),
+                        t.Device.BatteryPercent, t.Device.LastErrorCode, t.Device.LastSeenAt,
+                        asOf, DeviceStatus.Parse(t.Device.SimulatedStatus)),
                 t.Messages.AsQueryable()
                     .OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
                     .Select(TicketMessageDto.FromMessage)
                     .ToList()))
             .SingleOrDefaultAsync(cancellationToken);
+    }
 
     private static ValidationProblem Invalid(string field, string message) =>
         TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
