@@ -4,5 +4,9 @@
 !Directory.Build.props
 !Directory.Packages.props
 !src/
+!web/
+web/node_modules/
+web/dist/
+web/screenshots/
 **/bin/
 **/obj/
