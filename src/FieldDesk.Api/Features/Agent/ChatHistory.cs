@@ -20,13 +20,22 @@ public static class ChatHistory
     /// <summary>Every tool call in order, including refused ones.</summary>
     public static List<ToolCall> GetToolCalls(string json)
     {
-        var contents = FromJson(json).SelectMany(m => m.Contents).ToList();
-        // Not a dictionary by call ID, because Gemini could repeat an ID in a later response.
-        var results = contents.OfType<FunctionResultContent>().ToLookup(r => r.CallId);
-        return contents.OfType<FunctionCallContent>()
-            .Select(call => new ToolCall(
-                call.Name, call.Arguments,
-                results[call.CallId].Select(r => GetError(r.Result)).FirstOrDefault(e => e is not null)))
+        var messages = FromJson(json);
+        return messages.SelectMany((_, index) => GetCallsWithResults(messages, index))
+            .Select(c => new ToolCall(c.Call.Name, c.Call.Arguments, GetError(c.Result)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// The calls of one message, with their results from the next one. Matched by position and not by call ID, because
+    /// Gemini could use an ID again. AgentTools adds one result for every call, in the same order.
+    /// </summary>
+    public static List<(FunctionCallContent Call, object? Result)> GetCallsWithResults(
+        List<ChatMessage> messages, int index)
+    {
+        var results = messages.ElementAtOrDefault(index + 1)?.Contents.OfType<FunctionResultContent>().ToList() ?? [];
+        return messages[index].Contents.OfType<FunctionCallContent>()
+            .Select((call, position) => (call, results.ElementAtOrDefault(position)?.Result))
             .ToList();
     }
 

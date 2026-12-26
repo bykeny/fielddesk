@@ -187,17 +187,14 @@ public class AgentEval(IServiceScopeFactory scopes, AgentSettings settings)
                 run.EscalationReason));
     }
 
-    private static List<TraceStep> GetSteps(List<ChatMessage> history)
-    {
-        var results = history.SelectMany(m => m.Contents).OfType<FunctionResultContent>().ToLookup(r => r.CallId);
-        return history.Where(m => m.Role == ChatRole.Assistant)
+    private static List<TraceStep> GetSteps(List<ChatMessage> history) =>
+        history.Index().Where(m => m.Item.Role == ChatRole.Assistant)
             .Select(m => new TraceStep(
-                string.IsNullOrWhiteSpace(m.Text) ? null : m.Text,
-                m.Contents.OfType<FunctionCallContent>()
-                    .Select(c => new TraceCall(c.Name, c.Arguments, Shorten(results[c.CallId].FirstOrDefault()?.Result)))
+                string.IsNullOrWhiteSpace(m.Item.Text) ? null : m.Item.Text,
+                ChatHistory.GetCallsWithResults(history, m.Index)
+                    .Select(c => new TraceCall(c.Call.Name, c.Call.Arguments, Shorten(c.Result)))
                     .ToList()))
             .ToList();
-    }
 
     private static object? Shorten(object? result) =>
         result is JsonElement { ValueKind: JsonValueKind.Object } element && element.TryGetProperty("sections", out var sections)

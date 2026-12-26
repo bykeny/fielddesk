@@ -51,7 +51,7 @@ public static class AgentEndpoints
     private static async Task<AgentRunDetails?> FindDetailsAsync(
         FieldDeskDbContext db, Guid id, CancellationToken cancellationToken)
     {
-        var run = await db.AgentRuns.AsNoTracking().Include(r => r.Ticket)
+        var run = await db.AgentRuns.AsNoTracking()
             .SingleOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (run is null)
         {
@@ -67,10 +67,17 @@ public static class AgentEndpoints
             .Select(a => new ProposalDto(a.Id, a.ToolName, a.Reason, a.Status, a.ExpiresAt))
             .SingleOrDefaultAsync(cancellationToken);
 
+        var calls = ChatHistory.GetToolCalls(run.ChatHistory);
+        // From this run's own accepted call, because a later run can change the ticket. Null if the run chose nothing.
+        var triage = calls
+            .LastOrDefault(c => c.Error is null && (ToolCatalog.IsFinal(c.Name) || c.Name == ToolCatalog.ResetDevice))
+            ?.Arguments;
+
         // Only the tool calls leave the history. It also has the prompt and the thought signatures.
         return new AgentRunDetails(
-            run.Id, run.TicketId, run.Status, run.Outcome, run.Ticket.Category, run.Ticket.Urgency, run.StepCount,
-            run.InputTokens, run.OutputTokens, run.StartedAt, run.FinishedAt, ChatHistory.GetToolCalls(run.ChatHistory),
+            run.Id, run.TicketId, run.Status, run.Outcome, triage?["category"]?.ToString(),
+            triage?["urgency"]?.ToString(), run.StepCount,
+            run.InputTokens, run.OutputTokens, run.StartedAt, run.FinishedAt, calls,
             draft, run.EscalationReason, proposal, run.Error);
     }
 }

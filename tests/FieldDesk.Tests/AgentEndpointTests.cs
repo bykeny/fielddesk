@@ -79,6 +79,35 @@ public class AgentEndpointTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_run_never_shows_the_category_and_urgency_of_another_run()
+    {
+        var chat = new ScriptedChatClient(
+            Fail(new HttpRequestException("No connection")), Reply(Call("Escalate", Escalation)));
+        await using var host = await AgentTestHost.StartAsync(postgres, chat, AgentTestHost.OtherSerial);
+
+        var failedId = (await host.RunAsync()).Id;
+        var secondId = (await host.RunAsync()).Id;
+
+        var failed = await host.GetAsync<AgentRunDetails>($"/agent-runs/{failedId}");
+        Assert.Equal((AgentRunStatus.Failed, null, null), (failed.Status, failed.Category, failed.Urgency));
+        var second = await host.GetAsync<AgentRunDetails>($"/agent-runs/{secondId}");
+        Assert.Equal(("other", "low"), (second.Category, second.Urgency));
+    }
+
+    [Fact]
+    public async Task A_repeated_call_ID_does_not_mix_up_the_results()
+    {
+        var chat = new ScriptedChatClient(
+            Reply(Call("Escalate", new { reason = "", category = "other", urgency = "low" }, "call-1")),
+            Reply(Call("Escalate", Escalation, "call-1")));
+        await using var host = await AgentTestHost.StartAsync(postgres, chat, AgentTestHost.OtherSerial);
+
+        var run = await host.GetAsync<AgentRunDetails>($"/agent-runs/{(await host.RunAsync()).Id}");
+
+        Assert.Equal([true, false], run.ToolCalls.Select(c => c.Error is not null));
+    }
+
+    [Fact]
     public async Task An_unknown_run_returns_404()
     {
         await using var host = await AgentTestHost.StartAsync(postgres, chat: null, serial: null);

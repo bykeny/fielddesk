@@ -20,6 +20,10 @@ public class AgentRunner(
     public const int MaxSteps = 8;
     private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(5);
 
+    // Together 7 seconds, which outlasts a short database restart. After that, startup recovery frees the ticket.
+    private static readonly TimeSpan[] FailRetryDelays =
+        [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)];
+
     private const string Reminder =
         "Your last reply did not call a tool, so nobody received it. Call one of the tools now.";
 
@@ -49,8 +53,8 @@ public class AgentRunner(
         // Every error, because otherwise the ticket would stay in Processing.
         catch (Exception exception)
         {
-            logger.LogError(exception, "Agent run {RunId} failed", runId);
-            await FailAsync(runId, ticketId, timeLimit.IsCancellationRequested
+            logger.LogError(exception, "Agent run {RunId} stopped with an error", runId);
+            await FailWithRetriesAsync(runId, ticketId, timeLimit.IsCancellationRequested
                 ? $"The run took longer than {TimeLimit.TotalMinutes} minutes."
                 : GeminiClient.DescribeFailure(exception) ?? "Unexpected error. See the log.");
         }
@@ -187,9 +191,10 @@ public class AgentRunner(
         var mentioned = models.Where(m => IsMentioned(m.Name) || IsMentioned(m.Code)).ToList();
         return mentioned.Count == 1 ? mentioned[0] : null;
 
-        // Whole words only, so that "HT-1000" does not mean "HT-100".
+        // Whole words only, so that "HT-1000" does not mean "HT-100". A hyphen (also the Unicode ones) with a word
+        // makes it another product, such as "HT-100-Pro".
         bool IsMentioned(string name) => Regex.IsMatch(
-            text, $@"(?<!\w){Regex.Escape(name)}(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            text, $@"(?<!\w[-\u2010\u2011]?){Regex.Escape(name)}(?![-\u2010\u2011]?\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     private async Task<List<ChatMessage>> CreateFirstMessagesAsync(
@@ -224,17 +229,53 @@ public class AgentRunner(
         RawRepresentationFactory = _ => new GenerateContentConfig { AutomaticContinuation = false }
     };
 
+    /// <summary>The database itself can be the reason for the failure, so give it a moment to come back.</summary>
+    private async Task FailWithRetriesAsync(Guid runId, Guid ticketId, string error)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await FailAsync(runId, ticketId, error);
+                return;
+            }
+            // EF Core can wrap connection errors in another exception.
+            catch (Exception exception) when (exception is NpgsqlException or { InnerException: NpgsqlException })
+            {
+                if (attempt == FailRetryDelays.Length)
+                {
+                    logger.LogCritical(
+                        exception, "Could not mark run {RunId} as Failed. Restart the API to free ticket {TicketId}",
+                        runId, ticketId);
+                    throw;
+                }
+
+                await Task.Delay(FailRetryDelays[attempt]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Changes nothing if the run is no longer Running. That happens when its last save was committed, but the answer
+    /// from the database was lost.
+    /// </summary>
     private async Task FailAsync(Guid runId, Guid ticketId, string error)
     {
         // Drops the unsaved changes of the step that failed.
         db.ChangeTracker.Clear();
         await using var transaction = await db.Database.BeginTransactionAsync();
-        await db.AgentRuns.Where(r => r.Id == runId).ExecuteUpdateAsync(s => s
-            .SetProperty(r => r.Status, AgentRunStatus.Failed)
-            .SetProperty(r => r.Error, error)
-            .SetProperty(r => r.FinishedAt, DateTimeOffset.UtcNow));
-        await db.Tickets.Where(t => t.Id == ticketId)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TicketStatus.New));
+        var changed = await db.AgentRuns
+            .Where(r => r.Id == runId && r.Status == AgentRunStatus.Running)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, AgentRunStatus.Failed)
+                .SetProperty(r => r.Error, error)
+                .SetProperty(r => r.FinishedAt, DateTimeOffset.UtcNow));
+        if (changed > 0)
+        {
+            await db.Tickets.Where(t => t.Id == ticketId)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TicketStatus.New));
+        }
+
         await transaction.CommitAsync();
     }
 }

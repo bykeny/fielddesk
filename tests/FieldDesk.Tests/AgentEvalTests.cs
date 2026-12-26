@@ -72,6 +72,19 @@ public sealed class AgentEvalTests(PostgresFixture postgres) : IDisposable
     }
 
     [Fact]
+    public async Task A_repeated_call_ID_does_not_mix_up_the_traces()
+    {
+        var chat = new ScriptedChatClient(
+            Reply(Call("Escalate", new { reason = "" }, "call-1")), Reply(Call("Escalate", Escalation, "call-1")));
+
+        var (_, _, traces, _) = await RunAsync(chat, [NewCase("one", "Help", null)]);
+
+        var steps = JsonNode.Parse(traces)![0]!["steps"]!.AsArray();
+        Assert.NotNull(steps[0]!["calls"]![0]!["result"]!["error"]);
+        Assert.Equal("escalated", (string)steps[1]!["calls"]![0]!["result"]!["status"]!);
+    }
+
+    [Fact]
     public async Task When_the_quota_runs_out_the_eval_stops_and_keeps_what_is_done()
     {
         var chat = new ScriptedChatClient(

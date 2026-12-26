@@ -4,6 +4,7 @@ using FieldDesk.Api.Data;
 using FieldDesk.Api.Features.Agent;
 using FieldDesk.Api.Features.Tickets;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.AI;
 
 namespace FieldDesk.Tests;
@@ -28,11 +29,12 @@ public sealed class AgentTestHost : IAsyncDisposable
 
     public static async Task<AgentTestHost> StartAsync(
         PostgresFixture postgres, IChatClient? chat, string? serial,
-        string subject = "Help", string body = "The tracker shows a code.")
+        string subject = "Help", string body = "The tracker shows a code.",
+        IInterceptor? interceptor = null)
     {
         var database = postgres.NewDatabase();
         await PostgresFixture.SeedAsync(database);
-        var api = new ApiFactory(database, chat: chat);
+        var api = new ApiFactory(database, chat: chat, interceptor: interceptor);
         var client = api.CreateClient();
         var created = await client.PostAsJsonAsync(
             "/tickets", new CreateTicketRequest(subject, body, CustomerEmail, serial), Cancel);

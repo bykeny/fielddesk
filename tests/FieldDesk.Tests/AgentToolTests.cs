@@ -109,6 +109,7 @@ public class AgentToolTests(PostgresFixture postgres)
     [InlineData("simulated_status = simulated_status || '{\"failed_syncs\": 1}'")]
     [InlineData("simulated_status = simulated_status || '{\"mode\": \"offline\"}'")]
     [InlineData("simulated_status = simulated_status || '{\"power_source\": \"battery\"}'")]
+    [InlineData("simulated_status = simulated_status || '{\"network\": \"offline\"}'")]
     [InlineData("simulated_status = '{}'")]
     public async Task ResetDevice_is_refused_when_the_device_does_not_meet_the_rules(string change)
     {
@@ -221,6 +222,7 @@ public class AgentToolTests(PostgresFixture postgres)
     [Theory]
     [InlineData("Question about the TRACKPRO x2", "Which cable?")]
     [InlineData("Question", "Does the trackpro-x2, or TrackPro X2, need a cable?")]
+    [InlineData("TrackPro X2 - which cable?", "Thanks.")]
     public async Task A_ticket_that_names_one_model_can_use_the_manual_but_no_device(string subject, string body)
     {
         var chat = new ScriptedChatClient(
@@ -248,6 +250,9 @@ public class AgentToolTests(PostgresFixture postgres)
     [Theory]
     [InlineData("Which cable do I need?")]
     [InlineData("Is there a TrackPro X20?")]
+    [InlineData("Which fuse does the TrackPro X2-Pro need?")]
+    [InlineData("Which fuse does the trackpro-x2\u2011pro need?")]
+    [InlineData("Which fuse does the Mini-TrackPro X2 need?")]
     [InlineData("Is the TrackPro X2 better than the HT-100?")]
     public async Task A_ticket_that_names_no_model_or_two_gets_no_model(string body)
     {

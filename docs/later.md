@@ -21,6 +21,8 @@ Ideas and known issues that are outside the current milestone.
 
 - A draft can tell the customer to update the firmware without the conditions: about 15 minutes, main power, ignition on
   and a network connection.
+- A ticket without a device that names a variant with a space, such as "TrackPro X2 Pro", is treated as a TrackPro X2.
+  Variants with a hyphen are not. Any normal word can follow the name, so this needs a list of known variants.
 
 ## Manuals
 

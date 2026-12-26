@@ -24,7 +24,7 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
     private sealed class ToolException(string message) : Exception(message);
 
     /// <summary>The part of devices.simulated_status that the reset rules need.</summary>
-    private sealed record DeviceState(string? Mode, string? PowerSource, int? FailedSyncs);
+    private sealed record DeviceState(string? Mode, string? Network, string? PowerSource, int? FailedSyncs);
 
     /// <summary>Searches for the ticket's device model. The message remembers which sections the model has seen.</summary>
     public async Task<List<SearchResult>> SearchAsync(
@@ -157,10 +157,12 @@ public class AgentTools(FieldDeskDbContext db, HybridSearch search, AgentSetting
         // The customer's consent cannot be checked here. The human who approves the reset decides on it.
         var device = await LoadDeviceAsync(run, cancellationToken);
         var state = JsonSerializer.Deserialize<DeviceState>(device.SimulatedStatus, JsonOptions)!;
-        if (device.LastErrorCode != "E-512" || state is not { Mode: "active", PowerSource: "main", FailedSyncs: >= 2 })
+        if (device.LastErrorCode != "E-512"
+            || state is not { Mode: "active", Network: "connected", PowerSource: "main", FailedSyncs: >= 2 })
         {
             throw new ToolException(
-                "Refused. A reset needs all of: last error E-512, at least 2 failed syncs, mode active, main power.");
+                "Refused. A reset needs all of: last error E-512, at least 2 failed syncs, mode active, "
+                + "network connected, main power.");
         }
 
         SetTriage(run.Ticket, call);

@@ -74,8 +74,8 @@ Write the loop by hand, without `UseFunctionInvocation`.
 - `SubmitDraft` needs at least one source key, and each must come from a search in this run. Save the section's
   text as `quoted_text`.
 - `ResetDevice` is refused unless `GetDeviceStatus` was already called in this run and the device's data shows
-  all of: last error `E-512`, at least 2 failed syncs, mode `active`, main power. The customer's consent can't
-  be checked in code, so the human decides on it. The proposal expires after 24 hours.
+  all of: last error `E-512`, at least 2 failed syncs, mode `active`, network `connected`, main power. The
+  customer's consent can't be checked in code, so the human decides on it. The proposal expires after 24 hours.
 - If a final tool and `ResetDevice` come in the same response, refuse the final tool and keep the proposal.
 - "Minutes since then" uses a setting `Devices:AsOf`, set to the seed's `as_of` for the demo. Runs and expiry
   times use the real clock.
